@@ -81,10 +81,9 @@ Parallelize only independent tasks after their shared contracts are accepted. On
 Dependencies:
 
 ```text
-1 contracts --> 2 engine ----\
-            --> 3 pixels ----+--> 6 integration --> 7 checks --> 9 live acceptance
-            --> 4 reader ----/                \--> 8 baseline --/
-            --> 5 Windows --/
+1 contracts --> 3 pixels --> 2 engine --\
+            --> 4 reader --------------+--> 6 integration --> 7 checks --> 9 live acceptance
+            --> 5 Windows ------------/                \--> 8 baseline --/
 
 9 --> separately approved training qualification --> first live PPO experiment
 ```
@@ -133,6 +132,10 @@ public sealed record LiveBackend(
 
 `LiveGameProfile` holds `EnvironmentSpec Spec`, title, ordered action sequences, reset sequence, the three timing durations, cap, reader, and optional probe. A reader always exists for reward/termination; vector size 0 means its vector encoder is unsupported, not that reward disappears.
 
+Its shared constructor is `LiveGameProfile(string WindowTitleContains, EnvironmentSpec Spec, IReadOnlyList<IReadOnlyList<KeyStep>> Actions, IReadOnlyList<KeyStep> Reset, TimeSpan ActionSettle, TimeSpan ResetSettle, TimeSpan ReadTimeout, int MaxSteps, IGameReader Reader, LiveProbe? Probe = null)`. Keep these property names across workers. Production timing is `LiveTiming : ILiveTiming`.
+
+Frame construction validates dimensions, stride, buffer length, and arithmetic overflow, and copies the source buffer. Its exposed owned `Bgra` array is treated as read-only by consumers; reusing the capture source buffer cannot mutate the accepted frame. Explicit constructors may replace positional-record shorthand while preserving names/types.
+
 `Read(..., previous: null, actionIndex: null)` establishes reset cursor state. For a step, derive the next cursor from the last accepted state and action; retry reads use the same previous state/action, so movement is not applied twice.
 
 `GetProbeState` returns board cell-state codes only for LibreMines, excluding inferred cursor coordinates. Otherwise the null-input control could falsely observe a change caused only by internal cursor tracking.
@@ -141,17 +144,19 @@ public sealed record LiveBackend(
 
 ## Task 1: Accept Live Contracts and Test Doubles
 
+**Status:** Completed and reviewed on 2026-11-25, commit `4394209`. Visual-only profile acceptance was corrected during review. No live desktop operations occurred.
+
 **Files:** Create the Live project and contract/seam files above, `NullInputSender.cs`, `FrozenCapture.cs`, `ILiveTiming.cs`; modify the solution and Games/Runner/Tests references; create `LiveContractsTests.cs` and `LiveTestDoubles.cs`.
 
 **Consumes:** Existing Core records, unchanged.
 
 **Produces:** Shared interfaces above; `LiveGameProfile`; `NullInputSender : IInputSender`; `FrozenCapture(Frame frame) : IScreenCapture`; exceptions; a monotonic production timing implementation and a deterministic test timing implementation.
 
-- [ ] **Step 1: Write failing contract-behavior tests.** `Null_sender_never_forwards_input` exercises Focus/Tap/Chord against recording infrastructure and observes zero native sends; `Frozen_capture_returns_stored_frame` checks reference identity across two calls; `Frame_validation_rejects_invalid_buffer_and_stride` covers non-positive size, stride below width*4, and buffer below stride*height. Use checked arithmetic; frame ownership must not allow source-buffer reuse to mutate a cached capture.
-- [ ] **Step 2: Establish red.** Run `dotnet test --filter FullyQualifiedName~LiveContractsTests --verbosity quiet`; expected failure from missing Live types before implementation.
-- [ ] **Step 3: Implement contracts and doubles.** Create `GameTrainer.Live.csproj` referencing Core, target net10.0. Add it with `dotnet sln GameTrainerSharp.slnx add .\src\GameTrainer.Live\GameTrainer.Live.csproj`; add needed project references with `dotnet reference add --project <project> <reference>` or the installed SDK's documented equivalent. Do not add unused image or native dependencies.
-- [ ] **Step 4: Establish green.** Run the targeted tests and `dotnet build GameTrainerSharp.slnx --no-restore --verbosity quiet`. Verify no platform-dependent calls occur in contract construction.
-- [ ] **Step 5: Coordinator review and commit.** Stage only task files; commit `feat: add live environment contracts and test doubles`.
+- [x] **Step 1: Write failing contract-behavior tests.** `Frozen_capture_returns_stored_frame` checks reference identity across two calls; `Frame_validation_rejects_invalid_buffer_and_stride` covers non-positive size, stride below width*4, and buffer below stride*height. Use checked arithmetic; frame ownership must not allow source-buffer reuse to mutate a cached capture. Validate the profile's action-count agreement, timing bounds, and cap. NullInputSender is parameterless and dependency-free; inspect its inert implementation here and prove disconnected input behavior with engine recording doubles in Task 2, rather than adding a downstream dependency just for a test.
+- [x] **Step 2: Establish red.** Run `dotnet test --filter FullyQualifiedName~LiveContractsTests --verbosity quiet`; expected failure from missing Live types before implementation.
+- [x] **Step 3: Implement contracts and doubles.** Create `GameTrainer.Live.csproj` referencing Core, target net10.0. Add it with `dotnet sln GameTrainerSharp.slnx add .\src\GameTrainer.Live\GameTrainer.Live.csproj`; add needed project references with `dotnet reference add --project <project> <reference>` or the installed SDK's documented equivalent. Do not add unused image or native dependencies.
+- [x] **Step 4: Establish green.** Run the targeted tests and `dotnet build GameTrainerSharp.slnx --no-restore --verbosity quiet`. Verify no platform-dependent calls occur in contract construction.
+- [x] **Step 5: Coordinator review and commit.** Stage only task files; commit `feat: add live environment contracts and test doubles`.
 
 **Stop:** No environment loop, Windows interop, or LibreMines implementation.
 
@@ -313,11 +318,13 @@ Only after a useful vector parent exists, propose the visual student experiment.
 
 ## First Subagent Assignment
 
-**Next code slice: Task 1, contracts plus inert test doubles.**
+**Completed code slice: Task 1, contracts plus inert test doubles.**
 
 Give one implementation subagent this plan, the existing OpenSpec design/specs, Core contracts, and permission to modify only Task 1 files/references. Request failing tests, minimal implementation, targeted green results, and a concise changed-files report. Stop before Task 2.
 
 Coordinator acceptance: no OS side effects, correct shared signatures, meaningful contract validation, solution builds, and existing tests remain passing. Only then commit and dispatch dependent work.
+
+**Next code slice:** Task 3, captured-pixel projection, followed by Task 2's engine. This ordering supplies the real pixel builder before engine integration; no further implementation is authorized by the first-slice approval.
 
 ## Completion and Self-Review
 

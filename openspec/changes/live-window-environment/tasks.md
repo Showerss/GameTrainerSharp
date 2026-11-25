@@ -2,13 +2,13 @@
 
 ## 1. Project scaffolding
 
-- [ ] 1.1 Create `src/GameTrainer.Live` (`net10.0`, references Core, `AllowUnsafeBlocks` if needed for interop), add it to `GameTrainerSharp.slnx`, and reference it from Games, Runner and Tests; verify `dotnet build` succeeds
+- [x] 1.1 Create `src/GameTrainer.Live` (`net10.0`, references Core, `AllowUnsafeBlocks` if needed for interop), add it to `GameTrainerSharp.slnx`, and reference it from Games, Runner and Tests; verify `dotnet build` succeeds
 - [ ] 1.2 Add `StbImageSharp` to `tests/GameTrainer.Tests` only and verify `dotnet build` succeeds and no `src/` project references an image package
 
 ## 2. Generic live environment (engine + seams)
 
-- [ ] 2.1 Add `Frame` (BGRA buffer, width, height, stride), the platform-neutral `Key` enum, `GameWindow`, and the `IWindowLocator`, `IScreenCapture` and `IInputSender` seams per design D2; verify they compile with no OS references
-- [ ] 2.2 Add `LiveGameProfile`, `KeyStep`/action definitions and the `IGameReader` contract (state, reward, terminated, optional vector encoding, optional probe, "unreadable frame" error type) per design D3; verify they compile
+- [x] 2.1 Add `Frame` (BGRA buffer, width, height, stride), the platform-neutral `Key` enum, `GameWindow`, and the `IWindowLocator`, `IScreenCapture` and `IInputSender` seams per design D2; verify they compile with no OS references
+- [x] 2.2 Add `LiveGameProfile`, `KeyStep`/action definitions and the `IGameReader` contract (state, reward, terminated, optional vector encoding, optional probe, "unreadable frame" error type) per design D3; verify they compile
 - [ ] 2.3 Implement `LiveWindowEnvironment`: find window, focus-then-send actions, settle, capture with retry-until-timeout (D6), reward/termination/truncation via the reader, and one-frame-per-step observation caching. Verify with unit tests using a scripted fake capture and recording input sender, covering: standard contract usage, transient unreadable frame recovered, persistent unreadable frame failing with the reader's error, reset sequence + step count 0, step-cap truncation, missing window error naming the title, focus failure sending no keys, and out-of-range action sending no keys
 - [ ] 2.4 Implement generic visual observation (optional region crop, area-average downscale, BGRA to RGB CHW 0..1) per D7; verify unit tests for shape, value range, and identical shape from two different input frame sizes
 - [ ] 2.5 Implement vector-size-0 behaviour for profiles without a state reader; verify a unit test that the spec advertises 0 and that vector observation requests fail clearly

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GameTrainer.Core\GameTrainer.Core.csproj" />
+    <ProjectReference Include="..\GameTrainer.Live\GameTrainer.Live.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

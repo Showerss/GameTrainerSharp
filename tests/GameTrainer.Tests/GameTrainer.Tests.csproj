@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\GameTrainer.Games\GameTrainer.Games.csproj" />
     <ProjectReference Include="..\..\src\GameTrainer.Brain\GameTrainer.Brain.csproj" />
     <ProjectReference Include="..\..\src\GameTrainer.Gui\GameTrainer.Gui.csproj" />
+    <ProjectReference Include="..\..\src\GameTrainer.Live\GameTrainer.Live.csproj" />
   </ItemGroup>
 
 </Project>

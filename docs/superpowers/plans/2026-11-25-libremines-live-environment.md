@@ -62,6 +62,8 @@ An implementation subagent receives the design, this plan, its exact task, allow
 
 Review each task before dispatching dependents. Do not commit an unreviewed patch. Commit commands below are performed by the coordinator after acceptance, with the required Copilot co-author trailer.
 
+**Updated 2026-11-25:** The user owns commits from Task 3 onward. The coordinator and subagents leave reviewed changes uncommitted; later commit steps describe the user's handoff, not authorization for an agent to commit.
+
 Parallelize only independent tasks after their shared contracts are accepted. One live verification process at a time. No two workers write the same project, registry, or Runner file concurrently.
 
 ## File Map and Dependency Graph
@@ -162,21 +164,25 @@ Frame construction validates dimensions, stride, buffer length, and arithmetic o
 
 ## Task 2: Implement the Reset/Step State Machine
 
+**Status:** Implemented and reviewed on 2026-11-25; left uncommitted for the user. Uses the earlier, still-uncommitted Task 3 pixel builder. All execution used fake capture/input, not a real game window.
+
 **Files:** Create `LiveWindowEnvironment.cs`, `LiveWindowEnvironmentTests.cs`; extend shared test doubles as needed without changing accepted interfaces.
 
 **Consumes:** Task 1 contracts.
 
 **Produces:** `LiveWindowEnvironment(LiveGameProfile profile, LiveBackend backend, ILiveTiming timing) : IGameEnvironment`; read-only `LiveGameState CurrentState`, `Frame CurrentFrame`, and `bool IsWin`.
 
-- [ ] **Step 1: Write failing engine tests.** `Reset_sends_sequence_and_caches_initial_frame` asserts reset keys/order/delays and steps 0. `Step_delivers_action_and_returns_reader_reward` asserts W, reward 7, steps 1. `Both_observations_share_one_accepted_frame` checks repeated reads do not capture again. Add missing-title, focus failure, actions -1/6 for a six-action profile, cap truncation, terminal-at-cap taking precedence, and step-after-done errors.
-- [ ] **Step 2: Write failing retry/failure tests.** One unreadable capture followed by a readable capture succeeds; perpetual unreadability rethrows with cell coordinates after the fake deadline; board-not-found is not retried; retrying does not advance cursor twice; failed reset/step invalidates observations and further step calls until successful reset.
-- [ ] **Step 3: Establish red.** Run `dotnet test --filter FullyQualifiedName~LiveWindowEnvironmentTests --verbosity quiet`.
-- [ ] **Step 4: Implement the engine.** Locate lazily at reset, focus before any reset/action input, execute configured intermediate delays, settle then retry using monotonic timing, and publish state/frame only after a successful read. Missing/invalid setup sends no keys. Vector size 0 throws a descriptive unsupported-vector error. Expose visual conversion through Task 3; until then use a minimal test projection rather than native capture.
-- [ ] **Step 5: Establish green and commit.** Run Task 1-2 tests together. Review retry boundaries and stale-cache prevention; commit `feat: implement live reset and step state machine`.
+- [x] **Step 1: Write failing engine tests.** `Reset_sends_sequence_and_caches_initial_frame` asserts reset keys/order/delays and steps 0. `Step_delivers_action_and_returns_reader_reward` asserts W, reward 7, steps 1. `Both_observations_share_one_accepted_frame` checks repeated reads do not capture again. Add missing-title, focus failure, actions -1/6 for a six-action profile, cap truncation, terminal-at-cap taking precedence, and step-after-done errors.
+- [x] **Step 2: Write failing retry/failure tests.** One unreadable capture followed by a readable capture succeeds; perpetual unreadability rethrows with cell coordinates after the fake deadline; board-not-found is not retried; retrying does not advance cursor twice; failed reset/step invalidates observations and further step calls until successful reset.
+- [x] **Step 3: Establish red.** Run `dotnet test --filter FullyQualifiedName~LiveWindowEnvironmentTests --verbosity quiet`.
+- [x] **Step 4: Implement the engine.** Locate lazily at reset, focus before any reset/action input, execute configured intermediate delays, settle then retry using monotonic timing, and publish state/frame only after a successful read. Missing/invalid setup sends no keys. Vector size 0 throws a descriptive unsupported-vector error. Use the accepted Task 3 visual builder without introducing temporary projection code.
+- [ ] **Step 5: User commit after green and coordinator review.** Focused contract/engine/pixel tests and the full solution passed; review complete. Suggested message `feat: implement live reset and step state machine`. Commit the prerequisite picture-preparation slice first, or include it with this change.
 
 **Stop:** No OS access and no classifier. If Task 3 is not yet available, finish this task together with Task 3 before committing rather than introducing a temporary production abstraction.
 
 ## Task 3: Project Captured Pixels into Visual Observations
+
+**Status:** Implemented and reviewed on 2026-11-25; left uncommitted for the user. Engine accessor integration/caching belongs to Task 2, which has not started.
 
 **Files:** Create `VisualObservationBuilder.cs`, `VisualObservationBuilderTests.cs`; connect the environment visual accessor.
 
@@ -184,11 +190,11 @@ Frame construction validates dimensions, stride, buffer length, and arithmetic o
 
 **Produces:** `VisualObservationBuilder.Build(Frame frame, PixelRect? region, EnvironmentSpec spec) -> VisualFrame`.
 
-- [ ] **Step 1: Write failing pixel tests.** A padded BGRA source containing red/green/blue verifies RGB CHW and normalization; a 2x2 source downscaled to 1x1 checks exact area averages. Different source sizes give the same 3x84x84 shape. Non-square crop picks the correct region. Out-of-frame/zero-size crop and unsupported channel count fail explicitly.
-- [ ] **Step 2: Establish red.** Run `dotnet test --filter FullyQualifiedName~VisualObservationBuilderTests --verbosity quiet`.
-- [ ] **Step 3: Implement plain-C# area-average resize.** Honor stride and pixel offsets; use fractional source-area overlap rather than nearest-neighbor sampling. Return exactly channels*height*width floats, no runtime bitmap library. Cache the result per accepted engine tick.
-- [ ] **Step 4: Establish green.** Run pixel and engine tests together, including unsupported vector access and single-frame caching.
-- [ ] **Step 5: Coordinator review and commit.** Commit `feat: add normalized live visual observations`.
+- [x] **Step 1: Write failing pixel tests.** A padded BGRA source containing red/green/blue verifies RGB CHW and normalization; a 2x2 source downscaled to 1x1 checks exact area averages. Different source sizes give the same 3x84x84 shape. Non-square crop picks the correct region. Out-of-frame/zero-size crop and unsupported channel count fail explicitly.
+- [x] **Step 2: Establish red.** Run `dotnet test --filter FullyQualifiedName~VisualObservationBuilderTests --verbosity quiet`.
+- [x] **Step 3: Implement plain-C# area-average resize.** Honor stride and pixel offsets; use fractional source-area overlap rather than nearest-neighbor sampling. Return exactly channels*height*width floats, no runtime bitmap library. Cache the result per accepted engine tick when Task 2 implements the engine.
+- [x] **Step 4: Establish green.** Standalone pixel tests and the full solution passed. Run pixel and engine tests together when Task 2 adds the engine, including unsupported vector access and single-frame caching.
+- [ ] **Step 5: User commit after coordinator review.** Review complete; suggested message `feat: add normalized live visual observations`.
 
 ## Task 4: Read and Score LibreMines Boards
 
@@ -324,7 +330,7 @@ Give one implementation subagent this plan, the existing OpenSpec design/specs, 
 
 Coordinator acceptance: no OS side effects, correct shared signatures, meaningful contract validation, solution builds, and existing tests remain passing. Only then commit and dispatch dependent work.
 
-**Next code slice:** Task 3, captured-pixel projection, followed by Task 2's engine. This ordering supplies the real pixel builder before engine integration; no further implementation is authorized by the first-slice approval.
+**Next code slice:** Windows capture/input backend (Task 5) or LibreMines board reader (Task 4, once its reference fixtures are available). The reset/step engine is reviewed; no backend, classifier or further implementation is authorized by this slice approval.
 
 ## Completion and Self-Review
 

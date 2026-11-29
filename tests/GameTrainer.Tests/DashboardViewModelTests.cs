@@ -89,14 +89,15 @@ public class DashboardViewModelTests : IDisposable
     [Fact]
     public void Registration_write_failure_reports_code_without_success_or_state_changes()
     {
-        var store = new CatalogStore(_tempDir);
+        var catalog = new CatalogStore(_tempDir);
+        var store = new FailingCatalogStore(catalog);
         var vm = new DashboardViewModel(store, BuiltInGames.All);
         var descriptor = vm.SelectedDescriptorToAdd;
-        File.WriteAllText(store.CatalogFilePath, "{\"games\":[]}");
-        using var lockedCatalog = new FileStream(store.CatalogFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        store.RegistrationFailure = ErrorDiagnostic.Annotate(new IOException("Catalog write failed."), ErrorCodes.CatalogWriteFailed);
 
         Assert.Null(vm.AddSelectedGame());
 
+        Assert.Empty(catalog.GetGames());
         Assert.Empty(vm.Games);
         Assert.Same(descriptor, vm.SelectedDescriptorToAdd);
         Assert.Contains(ErrorCodes.CatalogWriteFailed, vm.StatusMessage);
@@ -320,11 +321,12 @@ public class DashboardViewModelTests : IDisposable
     private sealed class FailingCatalogStore(ICatalogStore inner) : ICatalogStore
     {
         public Exception? ReadFailure { get; set; }
+        public Exception? RegistrationFailure { get; set; }
         public string RootDirectory => inner.RootDirectory;
         public IReadOnlyList<GameEntry> GetGames() => ReadFailure is { } failure ? throw failure : inner.GetGames();
         public GameEntry? GetGame(string gameId) => inner.GetGame(gameId);
         public GameEntry RegisterGame(GameTrainer.Core.IGameDescriptor descriptor, DateTimeOffset? timestamp = null) =>
-            inner.RegisterGame(descriptor, timestamp);
+            RegistrationFailure is { } failure ? throw failure : inner.RegisterGame(descriptor, timestamp);
         public ModelVersionEntry RecordModelVersion(string gameId, ModelVersionEntry version) =>
             inner.RecordModelVersion(gameId, version);
         public string GetRunDirectory(string gameId, string version) => inner.GetRunDirectory(gameId, version);

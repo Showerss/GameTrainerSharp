@@ -1,0 +1,2 @@
+# Curated upstream/source bytes are pinned by SHA-256; never normalize them.
+* -text

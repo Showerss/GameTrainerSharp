@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "notices": [
+    {
+      "file": "avalonia-11.2.3-LICENSE.md",
+      "sha256": "213814d306090074d234d760239ff0f67eb9b8d20eefb4d5631bb39dbe0b769b",
+      "sourceUrl": "https://raw.githubusercontent.com/AvaloniaUI/Avalonia/151d97a508a0cd6c4ee5f30e1a9fa954df1e6302/licence.md",
+      "sourceRepository": "https://github.com/AvaloniaUI/Avalonia/",
+      "sourceCommit": "151d97a508a0cd6c4ee5f30e1a9fa954df1e6302",
+      "evidence": "Each listed exact package's local nuspec id/version and repository URL/commit were individually verified. All nine nuspecs declare this Avalonia source commit. Avalonia.Angle.Windows.Natives and Avalonia.BuildServices are excluded.",
+      "packages": [
+        { "id": "Avalonia", "version": "11.2.3" },
+        { "id": "Avalonia.Desktop", "version": "11.2.3" },
+        { "id": "Avalonia.FreeDesktop", "version": "11.2.3" },
+        { "id": "Avalonia.Native", "version": "11.2.3" },
+        { "id": "Avalonia.Remote.Protocol", "version": "11.2.3" },
+        { "id": "Avalonia.Skia", "version": "11.2.3" },
+        { "id": "Avalonia.Themes.Simple", "version": "11.2.3" },
+        { "id": "Avalonia.Win32", "version": "11.2.3" },
+        { "id": "Avalonia.X11", "version": "11.2.3" }
+      ]
+    },
+    {
+      "file": "tmds-dbus-protocol-0.21.3-COPYING",
+      "sha256": "aca3b49277abcc7886ccb2f115603a9f5b15fc3f96019a10c00f2974098b210c",
+      "sourceUrl": "https://raw.githubusercontent.com/tmds/Tmds.DBus/8cb04f66c330b64244e996ff68f685f27f7381a0/COPYING",
+      "sourceRepository": "https://github.com/tmds/Tmds.DBus.git",
+      "sourceCommit": "8cb04f66c330b64244e996ff68f685f27f7381a0",
+      "evidence": "Local Tmds.DBus.Protocol nuspec id/version 0.21.3 and repository URL/commit verified; repository branch refs/heads/release/0.21.",
+      "packages": [ { "id": "Tmds.DBus.Protocol", "version": "0.21.3" } ]
+    },
+    {
+      "file": "google-protobuf-3.21.9-LICENSE",
+      "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
+      "sourceUrl": "https://raw.githubusercontent.com/protocolbuffers/protobuf/d96db0e9d8ef9e9c754ee1ffac58654969f3b662/LICENSE",
+      "sourceRepository": "https://github.com/protocolbuffers/protobuf.git",
+      "sourceCommit": "d96db0e9d8ef9e9c754ee1ffac58654969f3b662",
+      "evidence": "Local Google.Protobuf nuspec id/version 3.21.9 and repository URL/commit verified.",
+      "packages": [ { "id": "Google.Protobuf", "version": "3.21.9" } ]
+    },
+    {
+      "file": "sharpziplib-1.4.0-LICENSE.txt",
+      "sha256": "d7fbbc16f871bf24fa5624c7eaf945054b778985f32676dcacba41fddca61133",
+      "sourceUrl": "https://raw.githubusercontent.com/icsharpcode/SharpZipLib/cea8b0dc154c71040ff74d731ff55c451e8dc59d/LICENSE.txt",
+      "sourceRepository": "https://github.com/icsharpcode/SharpZipLib",
+      "sourceCommit": "cea8b0dc154c71040ff74d731ff55c451e8dc59d",
+      "evidence": "Local SharpZipLib nuspec id/version 1.4.0 and repository URL/commit verified.",
+      "packages": [ { "id": "SharpZipLib", "version": "1.4.0" } ]
+    }
+  ]
+}

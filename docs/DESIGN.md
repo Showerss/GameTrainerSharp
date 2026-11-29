@@ -3,7 +3,6 @@
 > **Doc roles (read first):**
 > - `docs/design-plan.md` = architecture reference (projects, seams, generational learning).
 > - This file = project goals, locked decisions, and open questions.
-> - `openspec/specs/` = capability requirements; `openspec/changes/` = in-flight changes.
 > - `docs/TURNOVER.md` = session handoff only (current state + next action).
 >   Never contains decisions that aren't also recorded in the docs above.
 
@@ -53,7 +52,7 @@
 - A generation **passes** if it reaches the game's target score AND lands within **2 points of its parent**. Worse is a recorded regression, not a chain failure — lineage + checkpoints make rollback free.
 
 ## Games
-- Built-in: GridWorld. Next: live-window games, starting with LibreMines (see `openspec/changes/live-window-environment`). Simulators such as CartPole are optional accelerators.
+- Built-in: GridWorld. Next: live-window games, starting with LibreMines. Simulators such as CartPole are optional accelerators.
 - Every game must emit both a vector and a visual observation from the same state where possible (live games always have visual; vector only when a profile supplies a state reader).
 - Design rule: every game has **configurable randomness** and **clear win/fail conditions**.
 
@@ -92,7 +91,7 @@
 ## Working agreement with the AI
 - Human owns architecture; AI owns implementation inside it and flags anything that would change the architecture.
 - Tests first, in small features; human reviews tests, not just implementation.
-- Changes go through OpenSpec (propose → apply → archive).
+- Changes follow user-directed prompts and careful planning.
 - Review diffs; ask "why" when surprised.
 
 ## Open questions

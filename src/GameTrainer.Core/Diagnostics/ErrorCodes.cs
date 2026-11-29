@@ -30,4 +30,6 @@ public static class ErrorCodes
     public const string LogReadFailed = "LOG_READ_FAILED";
     public const string LogWriteFailed = "LOG_WRITE_FAILED";
     public const string TrainNonfiniteValue = "TRAIN_NONFINITE_VALUE";
+    public const string BenchmarkAlreadyExists = "BENCHMARK_ALREADY_EXISTS";
+    public const string BenchmarkWriteFailed = "BENCHMARK_WRITE_FAILED";
 }

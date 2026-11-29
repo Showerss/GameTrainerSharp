@@ -1,6 +1,6 @@
 # GameTrainerSharp — Turnover / Session Handoff
 
-Last updated: 2026-11-08. Read this first when resuming work in a fresh chat.
+Last updated: 2026-11-28. Read this first when resuming work in a fresh chat.
 
 ## How to resume
 
@@ -8,15 +8,19 @@ Paste this into a new session:
 
 > Repo: Showerss/GameTrainerSharp. Read docs/design-plan.md (architecture),
 > docs/DESIGN.md (decisions and open questions), and docs/TURNOVER.md (this
-> file — current state and next actions). Changes go through OpenSpec, tests
-> first, in small slices. Next action is at the bottom of TURNOVER.md.
+> file — current state and next actions). Use user-directed prompts and careful
+> planning, tests first, in small slices. Next action is at the bottom of TURNOVER.md.
 
 ## Where things stand
 
+- **Working v1 visual milestone done**: `v1` trains five Visual/Scratch
+  random-start GridWorld policies, saves/reloads checkpoints, records independent
+  evaluation and random baselines, and generates offline playback. The recorded
+  `v1.0` run reached 100% (1,200/1,200 goals) versus 54.17% random.
+  See README.md and `artifacts\benchmarks\v1.0\report.json`.
 - **Milestone 0 done**: solution scaffold, GridWorld, random baselines, CI
   (`.github/workflows/tests.yml`).
-- **Generational trainer and dashboard done** (OpenSpec change archived
-  2026-11-08):
+- **Generational trainer and dashboard done** (2026-11-08):
   - `IGameEnvironment` dual-modal contract (int actions, vector + visual
     observations per tick), `IGameDescriptor`, `EnvironmentSpec`.
   - `CatalogStore`: `catalog.json` + `runs/<game>/<version>/` with `model.pt`,
@@ -25,8 +29,7 @@ Paste this into a new session:
     `DecisionHead`; `GenerationalPpoTrainer` with Scratch, Coach, and
     CoachAndCopyHead modes.
   - `GameTrainer.Gui`: Windows 2000-styled Avalonia observatory.
-- **In flight**: `openspec/changes/live-window-environment` — generic live
-  game window environment, Windows backend, LibreMines as the first live game.
+- **Deferred**: Live game window integration and LibreMines; not part of v1.
 
 ## Key decisions (summary — details in design-plan.md and DESIGN.md)
 
@@ -43,14 +46,14 @@ Paste this into a new session:
 ## Working agreement
 
 Follow the **Working agreement with the AI** in `docs/DESIGN.md` for
-architecture ownership, tests-first development, and the OpenSpec workflow.
+architecture ownership, tests-first development, and user-directed planning.
 
 - Interaction style the human prefers: **questions asked one at a time, short
   and simple, each with a recommendation tied to the project goals.**
 
-## Next actions (in order)
+## Current finish line
 
-1. Implement `openspec/changes/live-window-environment` (tasks.md), tests first.
-2. Run the live verification checks against LibreMines on Windows.
-3. Work through the open questions at the bottom of DESIGN.md.
-4. Train GridWorld to the 95% gate and record vector → visual generations.
+The pixel-only GridWorld milestone is delivered. Open
+`artifacts\benchmarks\v1.0\playback.html` to watch it, or launch the existing GUI
+to inspect the saved versions. Further coaching experiments or live games need
+the user's direction; do not resume the deferred live integration automatically.

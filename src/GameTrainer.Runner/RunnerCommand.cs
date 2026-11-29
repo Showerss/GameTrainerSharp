@@ -28,6 +28,8 @@ public static class RunnerCommand
         var logInitialized = false;
         try
         {
+            if (args.Length > 0 && args[0] == "v1")
+                return V1Command.Run(args[1..], output, error);
             if (args is ["baseline"] or ["gridworld-vision"])
                 RunRandomBaseline(args[0], output);
             else

@@ -1,6 +1,6 @@
 # GameTrainerSharp — Turnover / Session Handoff
 
-Last updated: 2026-11-28. Read this first when resuming work in a fresh chat.
+Last updated: 2026-12-02. Read this first when resuming work in a fresh chat.
 
 ## How to resume
 
@@ -53,7 +53,12 @@ architecture ownership, tests-first development, and user-directed planning.
 
 ## Current finish line
 
-The pixel-only GridWorld milestone is delivered. Open
-`artifacts\benchmarks\v1.0\playback.html` to watch it, or launch the existing GUI
-to inspect the saved versions. Further coaching experiments or live games need
-the user's direction; do not resume the deferred live integration automatically.
+**v1.0.0 is released (source-only):** GridWorld (`v1` 5-seed pixel-only
+benchmark + offline playback), generational PPO trainer, `CatalogStore`, and
+Win2000 Avalonia observatory. The portable Windows x64 packager
+(`scripts/package-v1.ps1`) remains experimental/RC until its fresh-host, GUI,
+and license signoff gates are completed.
+
+**Next milestone (v1.1.0):** Add Snake as a second built-in game in
+`GameTrainer.Games` to validate `IGameEnvironment` / `IGameDescriptor` across
+multiple games. Live game window integration (LibreMines) remains deferred.

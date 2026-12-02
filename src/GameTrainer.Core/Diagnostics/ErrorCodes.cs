@@ -32,4 +32,19 @@ public static class ErrorCodes
     public const string TrainNonfiniteValue = "TRAIN_NONFINITE_VALUE";
     public const string BenchmarkAlreadyExists = "BENCHMARK_ALREADY_EXISTS";
     public const string BenchmarkWriteFailed = "BENCHMARK_WRITE_FAILED";
+
+    /// <summary>Failed to load or initialize the native Game Boy libretro core.</summary>
+    public const string GbCoreLoadFailed = "GB_CORE_LOAD_FAILED";
+
+    /// <summary>The supplied Game Boy ROM file is missing, unreadable, or invalid.</summary>
+    public const string GbRomInvalid = "GB_ROM_INVALID";
+
+    /// <summary>Failed to serialize or restore a Game Boy emulator save state.</summary>
+    public const string GbSaveStateFailed = "GB_SAVE_STATE_FAILED";
+
+    /// <summary>Failed to read Game Boy emulator memory (for example, WRAM out of bounds).</summary>
+    public const string GbMemoryReadFailed = "GB_MEMORY_READ_FAILED";
+
+    /// <summary>Attempted to open a second concurrent libretro Game Boy core instance in the same process.</summary>
+    public const string GbConcurrentInstance = "GB_CONCURRENT_INSTANCE";
 }

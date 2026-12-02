@@ -3,6 +3,7 @@ using GameTrainer.GameBoy;
 
 namespace GameTrainer.Tests.GameBoy;
 
+[Collection("LibretroCore")]
 public sealed class LibretroGameBoyCoreTests
 {
     [Fact]

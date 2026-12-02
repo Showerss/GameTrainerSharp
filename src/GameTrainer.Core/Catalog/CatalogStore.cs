@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using GameTrainer.Core.Diagnostics;
 
 namespace GameTrainer.Core.Catalog;
 
@@ -26,10 +27,12 @@ public sealed class CatalogStore : ICatalogStore
 
     public CatalogStore(string? rootDirectory = null)
     {
-        RootDirectory = string.IsNullOrWhiteSpace(rootDirectory)
-            ? ResolveDefaultRootDirectory()
-            : Path.GetFullPath(rootDirectory);
-        Directory.CreateDirectory(RootDirectory);
+        RootDirectory = ErrorDiagnostic.Run(ErrorCodes.CatalogWriteFailed,
+            () => string.IsNullOrWhiteSpace(rootDirectory)
+                ? ResolveDefaultRootDirectory()
+                : Path.GetFullPath(rootDirectory), ("path", rootDirectory));
+        ErrorDiagnostic.Run(ErrorCodes.CatalogWriteFailed,
+            () => Directory.CreateDirectory(RootDirectory), ("path", RootDirectory));
     }
 
     public string RootDirectory { get; }
@@ -72,7 +75,7 @@ public sealed class CatalogStore : ICatalogStore
 
         lock (_sync)
         {
-            var doc = LoadDocumentUnsafe();
+            var doc = LoadDocumentUnsafe(descriptor.Id);
             var existing = doc.Games.FirstOrDefault(g =>
                 string.Equals(g.GameId, descriptor.Id, StringComparison.OrdinalIgnoreCase));
 
@@ -90,7 +93,7 @@ public sealed class CatalogStore : ICatalogStore
                 Versions: []);
 
             var updatedGames = doc.Games.Append(added).ToList();
-            SaveDocumentUnsafe(new CatalogDocument(updatedGames));
+            SaveDocumentUnsafe(new CatalogDocument(updatedGames), descriptor.Id);
             return added;
         }
     }
@@ -102,13 +105,15 @@ public sealed class CatalogStore : ICatalogStore
 
         lock (_sync)
         {
-            var doc = LoadDocumentUnsafe();
+            var doc = LoadDocumentUnsafe(gameId, version.Version);
             var index = doc.Games.ToList().FindIndex(g =>
                 string.Equals(g.GameId, gameId, StringComparison.OrdinalIgnoreCase));
 
             if (index < 0)
             {
-                throw new InvalidOperationException($"Game '{gameId}' is not registered in the catalog.");
+                throw ErrorDiagnostic.Annotate(
+                    new InvalidOperationException($"Game '{gameId}' is not registered in the catalog."),
+                    ErrorCodes.CatalogGameNotRegistered, ("gameId", gameId), ("version", version.Version));
             }
 
             var game = doc.Games[index];
@@ -126,7 +131,7 @@ public sealed class CatalogStore : ICatalogStore
 
             var gamesList = doc.Games.ToList();
             gamesList[index] = updatedGame;
-            SaveDocumentUnsafe(new CatalogDocument(gamesList));
+            SaveDocumentUnsafe(new CatalogDocument(gamesList), gameId, version.Version);
             return version;
         }
     }
@@ -153,9 +158,9 @@ public sealed class CatalogStore : ICatalogStore
         return ($"{prefix}/model.pt", $"{prefix}/metrics.jsonl", $"{prefix}/training.log");
     }
 
-    public void AppendMetricPoint(string gameId, string version, EpisodeMetricPoint point)
+    public void AppendMetricPoint(string gameId, string version, EpisodeMetricPoint point) =>
+        WithArtifact(ErrorCodes.MetricsWriteFailed, gameId, version, "metrics.jsonl", path =>
     {
-        var path = GetMetricsPath(gameId, version);
         var line = JsonSerializer.Serialize(point, JsonLineOptions) + Environment.NewLine;
 
         lock (_sync)
@@ -164,35 +169,40 @@ public sealed class CatalogStore : ICatalogStore
             using var writer = new StreamWriter(stream, Encoding.UTF8);
             writer.Write(line);
         }
-    }
+    });
 
-    public IReadOnlyList<EpisodeMetricPoint> ReadMetrics(string gameId, string version)
+    public IReadOnlyList<EpisodeMetricPoint> ReadMetrics(string gameId, string version) =>
+        WithArtifact<IReadOnlyList<EpisodeMetricPoint>>(
+            ErrorCodes.MetricsReadFailed, gameId, version, "metrics.jsonl", path =>
     {
-        var path = GetMetricsPath(gameId, version);
-        if (!File.Exists(path))
+        var points = new List<EpisodeMetricPoint>();
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var lineNumber = 0;
+            while (reader.ReadLine() is { } line)
+            {
+                lineNumber++;
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                var point = ErrorDiagnostic.Run(ErrorCodes.MetricsParseFailed,
+                    () => JsonSerializer.Deserialize<EpisodeMetricPoint>(line, JsonLineOptions)
+                        ?? throw new JsonException("A metric record must not be null."),
+                    ("line", lineNumber));
+                points.Add(point);
+            }
+        }
+        catch (FileNotFoundException)
         {
             return [];
         }
 
-        var points = new List<EpisodeMetricPoint>();
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        while (reader.ReadLine() is { } line)
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            var point = JsonSerializer.Deserialize<EpisodeMetricPoint>(line, JsonLineOptions);
-            if (point is not null)
-            {
-                points.Add(point);
-            }
-        }
-
         return points.OrderBy(p => p.Episode).ToList();
-    }
+    });
 
-    public void AppendLogLine(string gameId, string version, string message)
+    public void AppendLogLine(string gameId, string version, string message) =>
+        WithArtifact(ErrorCodes.LogWriteFailed, gameId, version, "training.log", path =>
     {
-        var path = GetLogPath(gameId, version);
         var line = $"[{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}";
 
         lock (_sync)
@@ -201,41 +211,73 @@ public sealed class CatalogStore : ICatalogStore
             using var writer = new StreamWriter(stream, Encoding.UTF8);
             writer.Write(line);
         }
-    }
+    });
 
-    public string ReadTrainingLog(string gameId, string version)
+    public string ReadTrainingLog(string gameId, string version) =>
+        WithArtifact(ErrorCodes.LogReadFailed, gameId, version, "training.log", path =>
     {
-        var path = GetLogPath(gameId, version);
-        if (!File.Exists(path))
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+        catch (FileNotFoundException)
         {
             return string.Empty;
         }
+    });
 
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        return reader.ReadToEnd();
-    }
-
-    private CatalogDocument LoadDocumentUnsafe()
+    private CatalogDocument LoadDocumentUnsafe(string? gameId = null, string? version = null) =>
+        ErrorDiagnostic.Run(ErrorCodes.CatalogReadFailed, () =>
     {
-        if (!File.Exists(CatalogFilePath))
+        try
+        {
+            using var stream = new FileStream(CatalogFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var document = JsonSerializer.Deserialize<CatalogDocument>(stream, JsonOptions);
+            if (document?.Games is null)
+                throw new JsonException("The catalog must contain a non-null games collection.");
+            return document;
+        }
+        catch (FileNotFoundException)
         {
             return new CatalogDocument([]);
         }
+    }, ("path", CatalogFilePath), ("gameId", gameId), ("version", version));
 
-        using var stream = new FileStream(CatalogFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        return JsonSerializer.Deserialize<CatalogDocument>(stream, JsonOptions)
-               ?? new CatalogDocument([]);
-    }
-
-    private void SaveDocumentUnsafe(CatalogDocument document)
+    private void SaveDocumentUnsafe(CatalogDocument document, string gameId, string? version = null) =>
+        ErrorDiagnostic.Run(ErrorCodes.CatalogWriteFailed, () =>
     {
         Directory.CreateDirectory(RootDirectory);
         var tempPath = $"{CatalogFilePath}.{Guid.NewGuid():N}.tmp";
         var json = JsonSerializer.Serialize(document, JsonOptions);
         File.WriteAllText(tempPath, json, Encoding.UTF8);
         File.Move(tempPath, CatalogFilePath, overwrite: true);
+    }, ("path", CatalogFilePath), ("gameId", gameId), ("version", version));
+
+    private T WithArtifact<T>(string code, string gameId, string version, string fileName, Func<string, T> operation)
+    {
+        var path = RootDirectory;
+        try
+        {
+            var directory = Path.Combine(RootDirectory, "runs", SanitizeSegment(gameId), SanitizeSegment(version));
+            path = Path.Combine(directory, fileName);
+            Directory.CreateDirectory(directory);
+            return operation(path);
+        }
+        catch (Exception error) when (ErrorDiagnostic.IsOperational(error))
+        {
+            ErrorDiagnostic.Annotate(error, code, ("path", path), ("gameId", gameId), ("version", version));
+            throw;
+        }
     }
+
+    private void WithArtifact(string code, string gameId, string version, string fileName, Action<string> operation) =>
+        WithArtifact<object?>(code, gameId, version, fileName, path =>
+        {
+            operation(path);
+            return null;
+        });
 
     private static string SanitizeSegment(string segment)
     {

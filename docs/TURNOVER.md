@@ -42,9 +42,9 @@ Paste this into a new session:
 
 ## Working agreement
 
-- Human owns architecture; AI implements inside it and flags anything that
-  would change the architecture.
-- Tests first, in small features; human reviews tests, not just implementation.
+Follow the **Working agreement with the AI** in `docs/DESIGN.md` for
+architecture ownership, tests-first development, and the OpenSpec workflow.
+
 - Interaction style the human prefers: **questions asked one at a time, short
   and simple, each with a recommendation tied to the project goals.**
 

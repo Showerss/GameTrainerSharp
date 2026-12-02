@@ -1,5 +1,6 @@
 using GameTrainer.Core;
 using GameTrainer.Core.Catalog;
+using GameTrainer.Core.Diagnostics;
 using TorchSharp;
 using static TorchSharp.torch;
 
@@ -46,6 +47,10 @@ public sealed class GenerationalPpoTrainer
         bool Done,
         float[]? ParentProbs);
 
+    /// <summary>
+    /// Trains with finite-value guards and enriches propagated failures with one-based
+    /// training episode/step, batch bounds, and update epoch without replacing their code.
+    /// </summary>
     public TrainingSummary Train(
         IGameEnvironment env,
         ModularPolicy student,
@@ -90,79 +95,104 @@ public sealed class GenerationalPpoTrainer
 
         for (var episode = 1; episode <= config.TotalEpisodes; episode++)
         {
-            env.Reset();
-            var trajectory = new List<StepTransition>();
-            var episodeReward = 0f;
-            var reachedGoal = false;
-
-            while (true)
+            var stage = "rollout";
+            var step = 0;
+            var batchStartEpisode = episode - batchBuffer.Count;
+            try
             {
-                var obsFlat = student.Modality == TrainingModality.Vector
-                    ? env.GetVectorObservation()
-                    : env.GetVisualObservation().Pixels;
+                env.Reset();
+                var trajectory = new List<StepTransition>();
+                var episodeReward = 0f;
+                var reachedGoal = false;
 
-                float[]? parentProbs = null;
-                if (parent is not null && mode != GenerationalMode.Scratch)
+                while (true)
                 {
-                    parentProbs = parent.GetActionProbabilities(env);
+                    step++;
+                    var obsFlat = student.Modality == TrainingModality.Vector
+                        ? env.GetVectorObservation()
+                        : env.GetVisualObservation().Pixels;
+                    FiniteValues.Require(obsFlat, "observation");
+
+                    float[]? parentProbs = null;
+                    if (parent is not null && mode != GenerationalMode.Scratch)
+                    {
+                        try
+                        {
+                            parentProbs = parent.GetActionProbabilities(env);
+                        }
+                        catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
+                        {
+                            ErrorDiagnostic.Annotate(exception, null, ("policyRole", "parent"));
+                            throw;
+                        }
+                    }
+
+                    var (actionIndex, logProb, value, _) = student.SampleAction(env, rng);
+                    var outcome = env.Step(actionIndex);
+                    FiniteValues.Require(outcome.Reward, "reward");
+
+                    trajectory.Add(new StepTransition(
+                        obsFlat,
+                        actionIndex,
+                        logProb,
+                        value,
+                        outcome.Reward,
+                        outcome.Done,
+                        parentProbs));
+
+                    episodeReward += outcome.Reward;
+                    FiniteValues.Require(episodeReward, "episodeReward");
+                    if (outcome.Terminated)
+                    {
+                        reachedGoal = true;
+                    }
+
+                    if (outcome.Done)
+                    {
+                        break;
+                    }
                 }
 
-                var (actionIndex, logProb, value, _) = student.SampleAction(env, rng);
-                var outcome = env.Step(actionIndex);
+                batchBuffer.Add(trajectory);
+                batchRewards.Add(episodeReward);
+                batchGoals.Add(reachedGoal ? 1 : 0);
 
-                trajectory.Add(new StepTransition(
-                    obsFlat,
-                    actionIndex,
-                    logProb,
-                    value,
-                    outcome.Reward,
-                    outcome.Done,
-                    parentProbs));
-
-                episodeReward += outcome.Reward;
-                if (outcome.Terminated)
+                var isBatchBoundary = batchBuffer.Count >= config.BatchEpisodes || episode == config.TotalEpisodes;
+                if (!isBatchBoundary)
                 {
-                    reachedGoal = true;
+                    continue;
                 }
 
-                if (outcome.Done)
-                {
-                    break;
-                }
+                stage = "update";
+                var lambda = ComputeDistillationWeight(mode, batchStartEpisode, config);
+
+                UpdatePolicy(student, optimizer, batchBuffer, config, lambda);
+
+                var meanReward = batchRewards.Average();
+                var goalRate = (float)batchGoals.Average();
+                var metric = new EpisodeMetricPoint(
+                    Episode: episode,
+                    MeanReward: meanReward,
+                    GoalRate: goalRate,
+                    DistillationWeight: lambda,
+                    Timestamp: DateTimeOffset.UtcNow);
+
+                metrics.Add(metric);
+                onMetric?.Invoke(metric);
+                onLog?.Invoke(
+                    $"Episode {episode,4}/{config.TotalEpisodes}: MeanReward={meanReward:+0.00;-0.00}, GoalRate={goalRate * 100f:0.0}%, Lambda={lambda:0.00}");
+
+                batchBuffer.Clear();
+                batchRewards.Clear();
+                batchGoals.Clear();
             }
-
-            batchBuffer.Add(trajectory);
-            batchRewards.Add(episodeReward);
-            batchGoals.Add(reachedGoal ? 1 : 0);
-
-            var isBatchBoundary = batchBuffer.Count >= config.BatchEpisodes || episode == config.TotalEpisodes;
-            if (!isBatchBoundary)
+            catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
             {
-                continue;
+                ErrorDiagnostic.Annotate(exception, null,
+                    ("trainingStage", stage), ("trainingEpisode", episode), ("trainingStep", step),
+                    ("trainingBatchStartEpisode", batchStartEpisode), ("trainingBatchEndEpisode", episode));
+                throw;
             }
-
-            var batchStartEpisode = episode - batchBuffer.Count + 1;
-            var lambda = ComputeDistillationWeight(mode, batchStartEpisode, config);
-
-            UpdatePolicy(student, optimizer, batchBuffer, config, lambda);
-
-            var meanReward = batchRewards.Average();
-            var goalRate = (float)batchGoals.Average();
-            var metric = new EpisodeMetricPoint(
-                Episode: episode,
-                MeanReward: meanReward,
-                GoalRate: goalRate,
-                DistillationWeight: lambda,
-                Timestamp: DateTimeOffset.UtcNow);
-
-            metrics.Add(metric);
-            onMetric?.Invoke(metric);
-            onLog?.Invoke(
-                $"Episode {episode,4}/{config.TotalEpisodes}: MeanReward={meanReward:+0.00;-0.00}, GoalRate={goalRate * 100f:0.0}%, Lambda={lambda:0.00}");
-
-            batchBuffer.Clear();
-            batchRewards.Clear();
-            batchGoals.Clear();
         }
 
         // Compute final evaluation over 50 episodes to get a clean summary score
@@ -177,6 +207,7 @@ public sealed class GenerationalPpoTrainer
             Metrics: metrics);
     }
 
+    /// <summary>Evaluates with the same inference/reward guards and one-based evaluation context.</summary>
     public static (float MeanReward, float GoalRate) Evaluate(
         IGameEnvironment env,
         ModularPolicy policy,
@@ -191,16 +222,29 @@ public sealed class GenerationalPpoTrainer
 
         for (var ep = 0; ep < episodes; ep++)
         {
-            env.Reset();
-            while (true)
+            var step = 0;
+            try
             {
-                var probs = policy.GetActionProbabilities(env);
-                // Greedy/stochastic evaluation with slight exploration if tied
-                var action = SelectEvaluationAction(probs, rng);
-                var outcome = env.Step(action);
-                totalReward += outcome.Reward;
-                if (outcome.Terminated) goals++;
-                if (outcome.Done) break;
+                env.Reset();
+                while (true)
+                {
+                    step++;
+                    var probs = policy.GetActionProbabilities(env);
+                    // Greedy/stochastic evaluation with slight exploration if tied
+                    var action = SelectEvaluationAction(probs, rng);
+                    var outcome = env.Step(action);
+                    FiniteValues.Require(outcome.Reward, "reward");
+                    totalReward += outcome.Reward;
+                    FiniteValues.Require(totalReward, "evaluationReward");
+                    if (outcome.Terminated) goals++;
+                    if (outcome.Done) break;
+                }
+            }
+            catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
+            {
+                ErrorDiagnostic.Annotate(exception, null,
+                    ("trainingStage", "evaluation"), ("trainingEpisode", ep + 1), ("trainingStep", step));
+                throw;
             }
         }
 
@@ -289,49 +333,60 @@ public sealed class GenerationalPpoTrainer
 
         for (var epoch = 0; epoch < config.UpdateEpochs; epoch++)
         {
-            using var scope = NewDisposeScope();
-
-            using var obsTensor = tensor(flatObs, obsShape, dtype: ScalarType.Float32);
-            using var actionsTensor = tensor(actions, [count, 1], dtype: ScalarType.Int64);
-            using var oldLogProbsTensor = tensor(oldLogProbs, [count], dtype: ScalarType.Float32);
-            using var returnsTensor = tensor(allReturns.ToArray(), [count], dtype: ScalarType.Float32);
-            using var advTensor = tensor(normalizedAdv, [count], dtype: ScalarType.Float32);
-
-            var (logits, values) = student.ForwardTensor(obsTensor);
-            using var logProbs = nn.functional.log_softmax(logits, dim: -1);
-            using var probs = nn.functional.softmax(logits, dim: -1);
-
-            using var selectedLogProbs = logProbs.gather(dim: 1, index: actionsTensor).squeeze(1);
-            using var ratio = exp(selectedLogProbs - oldLogProbsTensor);
-            using var surr1 = ratio * advTensor;
-            using var surr2 = clamp(ratio, 1.0f - config.ClipEpsilon, 1.0f + config.ClipEpsilon) * advTensor;
-            using var policyLoss = -minimum(surr1, surr2).mean();
-
-            using var valuePred = values.squeeze(1);
-            using var valueLoss = nn.functional.mse_loss(valuePred, returnsTensor);
-            using var entropy = -(probs * logProbs).sum(dim: -1).mean();
-
-            using var baseLoss = policyLoss
-                + config.ValueLossCoeff * valueLoss
-                - config.EntropyCoeff * entropy;
-
-            Tensor totalLoss;
-            if (hasParent && flatParentProbs is not null)
+            try
             {
-                using var parentProbsTensor = tensor(flatParentProbs, [count, actionCount], dtype: ScalarType.Float32);
-                using var distillLoss = -(parentProbsTensor * logProbs).sum(dim: -1).mean();
-                totalLoss = baseLoss + distillationWeight * distillLoss;
+                using var scope = NewDisposeScope();
+
+                using var obsTensor = tensor(flatObs, obsShape, dtype: ScalarType.Float32);
+                using var actionsTensor = tensor(actions, [count, 1], dtype: ScalarType.Int64);
+                using var oldLogProbsTensor = tensor(oldLogProbs, [count], dtype: ScalarType.Float32);
+                using var returnsTensor = tensor(allReturns.ToArray(), [count], dtype: ScalarType.Float32);
+                using var advTensor = tensor(normalizedAdv, [count], dtype: ScalarType.Float32);
+
+                var (logits, values) = student.ForwardTensor(obsTensor);
+                using var logProbs = nn.functional.log_softmax(logits, dim: -1);
+                using var probs = nn.functional.softmax(logits, dim: -1);
+                FiniteValues.Require(probs, "probabilities");
+                FiniteValues.Require(values, "stateValue");
+
+                using var selectedLogProbs = logProbs.gather(dim: 1, index: actionsTensor).squeeze(1);
+                using var ratio = exp(selectedLogProbs - oldLogProbsTensor);
+                using var surr1 = ratio * advTensor;
+                using var surr2 = clamp(ratio, 1.0f - config.ClipEpsilon, 1.0f + config.ClipEpsilon) * advTensor;
+                using var policyLoss = -minimum(surr1, surr2).mean();
+
+                using var valuePred = values.squeeze(1);
+                using var valueLoss = nn.functional.mse_loss(valuePred, returnsTensor);
+                using var entropy = -(probs * logProbs).sum(dim: -1).mean();
+
+                using var baseLoss = policyLoss
+                    + config.ValueLossCoeff * valueLoss
+                    - config.EntropyCoeff * entropy;
+
+                Tensor totalLoss;
+                if (hasParent && flatParentProbs is not null)
+                {
+                    using var parentProbsTensor = tensor(flatParentProbs, [count, actionCount], dtype: ScalarType.Float32);
+                    using var distillLoss = -(parentProbsTensor * logProbs).sum(dim: -1).mean();
+                    totalLoss = baseLoss + distillationWeight * distillLoss;
+                }
+                else
+                {
+                    totalLoss = baseLoss.alias();
+                }
+
+                using (totalLoss)
+                {
+                    FiniteValues.Require(totalLoss.ToSingle(), "totalLoss");
+                    optimizer.zero_grad();
+                    totalLoss.backward();
+                    optimizer.step();
+                }
             }
-            else
+            catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
             {
-                totalLoss = baseLoss.alias();
-            }
-
-            using (totalLoss)
-            {
-                optimizer.zero_grad();
-                totalLoss.backward();
-                optimizer.step();
+                ErrorDiagnostic.Annotate(exception, null, ("trainingUpdateEpoch", epoch + 1));
+                throw;
             }
         }
     }

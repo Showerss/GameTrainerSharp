@@ -4,6 +4,7 @@
     <ProjectReference Include="..\GameTrainer.Core\GameTrainer.Core.csproj" />
     <ProjectReference Include="..\GameTrainer.Games\GameTrainer.Games.csproj" />
     <ProjectReference Include="..\GameTrainer.Brain\GameTrainer.Brain.csproj" />
+    <ProjectReference Include="..\GameTrainer.Live\GameTrainer.Live.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

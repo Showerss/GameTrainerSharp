@@ -1,5 +1,6 @@
 using GameTrainer.Core;
 using GameTrainer.Core.Catalog;
+using GameTrainer.Core.Diagnostics;
 using TorchSharp;
 using TorchSharp.Modules;
 using static TorchSharp.torch;
@@ -119,9 +120,12 @@ public sealed class DecisionHead : Module<Tensor, (Tensor Logits, Tensor Value)>
         ArgumentNullException.ThrowIfNull(source);
         if (source.LatentDim != LatentDim || source.ActionCount != ActionCount)
         {
-            throw new InvalidOperationException(
+            throw ErrorDiagnostic.Annotate(new InvalidOperationException(
                 $"Cannot transplant DecisionHead weights: shape mismatch " +
-                $"({source.LatentDim}->{source.ActionCount} vs {LatentDim}->{ActionCount}).");
+                $"({source.LatentDim}->{source.ActionCount} vs {LatentDim}->{ActionCount})."),
+                ErrorCodes.ModelHeadShapeMismatch,
+                ("sourceLatentDim", source.LatentDim), ("targetLatentDim", LatentDim),
+                ("sourceActionCount", source.ActionCount), ("targetActionCount", ActionCount));
         }
 
         using var _ = no_grad();
@@ -203,10 +207,12 @@ public sealed class ModularPolicy : Module
         if (Modality == TrainingModality.Vector)
         {
             var vec = env.GetVectorObservation();
+            FiniteValues.Require(vec, "observation");
             return tensor(vec, [1, Spec.VectorObservationSize], dtype: ScalarType.Float32);
         }
 
         var vis = env.GetVisualObservation();
+        FiniteValues.Require(vis.Pixels, "observation");
         return tensor(
             vis.Pixels,
             [1, Spec.VisualChannels, Spec.VisualHeight, Spec.VisualWidth],
@@ -218,9 +224,12 @@ public sealed class ModularPolicy : Module
         using var scope = NewDisposeScope();
         using var _ = no_grad();
         using var obs = CreateObservationTensor(env);
-        var (logits, _) = ForwardTensor(obs);
+        var (logits, values) = ForwardTensor(obs);
         using var probs = functional.softmax(logits, dim: -1);
-        return probs.data<float>().ToArray();
+        var probabilities = probs.data<float>().ToArray();
+        FiniteValues.Require(probabilities, "probabilities");
+        FiniteValues.Require(values.ToSingle(), "stateValue");
+        return probabilities;
     }
 
     public (int ActionIndex, float LogProb, float Value, float[] Probabilities) SampleAction(
@@ -238,23 +247,31 @@ public sealed class ModularPolicy : Module
         var logProbs = logProbsTensor.data<float>().ToArray();
         var value = valueTensor.ToSingle();
 
+        FiniteValues.Require(probs, "probabilities");
+        FiniteValues.Require(logProbs, "logProbabilities");
+        FiniteValues.Require(value, "stateValue");
         var actionIndex = SampleCategorical(probs, rng);
         return (actionIndex, logProbs[actionIndex], value, probs);
     }
 
+    /// <summary>Saves weights, preserving operational failures with a save code and artifact path.</summary>
     public void SaveWeights(string path)
     {
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir))
+        ErrorDiagnostic.Run(ErrorCodes.ModelSaveFailed, () =>
         {
-            Directory.CreateDirectory(dir);
-        }
-        save(path);
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+            save(path);
+        }, ("path", path));
     }
 
+    /// <summary>Loads weights, preserving operational failures with a load code and artifact path.</summary>
     public void LoadWeights(string path)
     {
-        load(path);
+        ErrorDiagnostic.Run(ErrorCodes.ModelLoadFailed, () => { load(path); }, ("path", path));
     }
 
     private static int SampleCategorical(float[] probs, Random rng)

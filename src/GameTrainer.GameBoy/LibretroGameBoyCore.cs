@@ -27,7 +27,7 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
     private readonly IntPtr _logPrintfPtr;
 
     private IntPtr _directoryUtf8Ptr;
-    private int _pixelFormat = LibretroNative.RetroPixelFormatXrgb8888;
+    private int _pixelFormat = LibretroNative.RetroPixelFormat0Rgb1555;
     private GameBoyButtons _buttons = GameBoyButtons.None;
     private bool _initialized;
     private bool _gameLoaded;
@@ -193,6 +193,7 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
         }
 
         _native.Run();
+        GC.KeepAlive(this);
     }
 
     /// <summary>Returns a read-only view of the emulated system work RAM (WRAM).</summary>
@@ -326,8 +327,14 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
         }
 
         _disposed = true;
-        CleanupNativeState();
-        _lease.Dispose();
+        try
+        {
+            CleanupNativeState();
+        }
+        finally
+        {
+            _lease.Dispose();
+        }
     }
 
     private void CleanupNativeState()
@@ -419,17 +426,32 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
 
         var w = (int)width;
         var h = (int)height;
-        var pitchBytes = checked((int)pitch);
+        if (pitch > int.MaxValue)
+        {
+            return;
+        }
+
+        var pitchBytes = (int)pitch;
 
         if (_pixelFormat == LibretroNative.RetroPixelFormatXrgb8888)
         {
-            var requiredBytes = checked((h - 1) * pitchBytes + w * 4);
+            if (pitchBytes < w * 4 || (long)(h - 1) * pitchBytes + w * 4 > int.MaxValue)
+            {
+                return;
+            }
+
+            var requiredBytes = (h - 1) * pitchBytes + w * 4;
             var src = new ReadOnlySpan<byte>((void*)data, requiredBytes);
             LibretroPixelConverter.ConvertXrgb8888ToRgb24(src, w, h, pitchBytes, _framebufferRgb24);
         }
         else if (_pixelFormat == LibretroNative.RetroPixelFormatRgb565)
         {
-            var requiredBytes = checked((h - 1) * pitchBytes + w * 2);
+            if (pitchBytes < w * 2 || (long)(h - 1) * pitchBytes + w * 2 > int.MaxValue)
+            {
+                return;
+            }
+
+            var requiredBytes = (h - 1) * pitchBytes + w * 2;
             var src = new ReadOnlySpan<byte>((void*)data, requiredBytes);
             LibretroPixelConverter.ConvertRgb565ToRgb24(src, w, h, pitchBytes, _framebufferRgb24);
         }

@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\GameTrainer.Core\GameTrainer.Core.csproj" />
     <ProjectReference Include="..\GameTrainer.Games\GameTrainer.Games.csproj" />
+    <ProjectReference Include="..\GameTrainer.GameBoy\GameTrainer.GameBoy.csproj" />
   </ItemGroup>
 
 </Project>

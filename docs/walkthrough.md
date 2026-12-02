@@ -4,6 +4,39 @@ This guide splits the project into two clear halves:
 1. **Part 1 (OOP & Data Flow):** What each C# project/class does, the full UML class diagram, and how data moves between the CLI Runner, the Disk Store, and the GUI.
 2. **Part 2 (Machine Learning Flow):** How Vector training works, how Visual training works, and how a Parent model teaches a Child model.
 
+## Working v1 Demonstration
+
+Recorded on 2026-11-28 in the `libremines-contracts` checkout:
+
+```powershell
+dotnet run --project .\src\GameTrainer.Runner --configuration Release -- v1 --version v1.0 --episodes 2000
+Start-Process .\artifacts\benchmarks\v1.0\playback.html
+```
+
+The CNN trained from pixels without a vector teacher. All five saved checkpoints
+were reloaded and evaluated with sampled policy actions on 240 episodes each:
+all 24 non-goal starts, repeated ten times in a separately seeded order.
+
+| Training seed | Saved-policy goals | Random baseline goals |
+| --- | --- | --- |
+| 1 | 240/240 | 130/240 |
+| 2 | 240/240 | 123/240 |
+| 3 | 240/240 | 138/240 |
+| 4 | 240/240 | 126/240 |
+| 5 | 240/240 | 133/240 |
+
+Aggregate: **100% versus 54.17% random**, exceeding the 95% gate. Training was
+bounded to 2,000 episodes per seed with the existing PPO defaults and one CPU
+thread. See `artifacts\benchmarks\v1.0\report.json` for effective configuration,
+RNG seeds, timings, and individual starting-cell results.
+
+The offline playback shows the first three evaluation episodes of seed 1, not
+handpicked successes. The five Visual/Scratch versions are also readable by the
+existing dashboard from `artifacts\catalog.json`. These are separate evaluation
+episodes on the same finite GridWorld state space, not unseen games or mazes.
+The generated models and evidence are ignored local artifacts; use a new
+`--version` to reproduce the experiment without overwriting them.
+
 ---
 
 ## Part 1: OOP & Data Flow (How the C# Classes Fit Together)

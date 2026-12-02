@@ -14,3 +14,25 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet test --configuration Release
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet test --configuration Release
+      - name: Generate qualified package-test input
+        shell: powershell
+        run: dotnet run --project .\src\GameTrainer.Runner --configuration Release --no-build --no-restore -- v1 --version v1.0 --catalog (Join-Path $PWD 'artifacts')
+      - name: Restore self-contained runtime assets for package tests
+        shell: powershell
+        run: |
+          dotnet restore .\src\GameTrainer.Gui\GameTrainer.Gui.csproj --runtime win-x64 -p:SelfContained=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet restore .\src\GameTrainer.Runner\GameTrainer.Runner.csproj --runtime win-x64 -p:SelfContained=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: PowerShell package tests
+        shell: powershell
+        run: .\tests\package-v1.Tests.ps1 -Case all

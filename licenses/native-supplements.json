@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "legalClearance": "pending",
+  "scope": "Conservative release-source notice/source supplements, not verified exact binary corresponding source. Supplier notices remain unchanged. No whole-project license selection or native-code MIT conclusion.",
+  "notices": [
+    {
+      "file": "pytorch-2.5.1-LICENSE",
+      "artifactKind": "notice",
+      "sha256": "47a26beb94e3f6b333a3677fc85d546f1fdfd2f0b3686c26d2fb5b10e0134165",
+      "sourceUrl": "https://raw.githubusercontent.com/pytorch/pytorch/a8d6afb511a69687bbb2b7e88a3cf67917e1697e/LICENSE",
+      "sourceRepository": "https://github.com/pytorch/pytorch",
+      "sourceCommit": "a8d6afb511a69687bbb2b7e88a3cf67917e1697e",
+      "evidence": "PyTorch 2.5.1 release-source root notice. TorchSharp packaging downloads the official 2.5.1+cpu archive but collected notices from mutable master; this supplement does not replace its supplier notice or establish exact Windows build inputs.",
+      "packages": [ { "id": "libtorch-cpu-win-x64", "version": "2.5.1" } ]
+    },
+    {
+      "file": "fbgemm-dbc3157-LICENSE",
+      "artifactKind": "notice",
+      "sha256": "12c2370ec32e78115dcd71ba22cdcb1297320fdc4ade81f798136d42357c58b8",
+      "sourceUrl": "https://raw.githubusercontent.com/pytorch/fbgemm/dbc3157bf256f1339b3fa1fef2be89ac4078be0e/LICENSE",
+      "sourceRepository": "https://github.com/pytorch/fbgemm",
+      "sourceCommit": "dbc3157bf256f1339b3fa1fef2be89ac4078be0e",
+      "evidence": "PyTorch a8d6afb511a69687bbb2b7e88a3cf67917e1697e pins this FBGEMM source submodule. fbgemm.dll package identity is hash-confirmed separately; build overrides remain unverified.",
+      "packages": [ { "id": "libtorch-cpu-win-x64", "version": "2.5.1" } ]
+    },
+    {
+      "file": "asmjit-d3fbf7c-LICENSE.md",
+      "artifactKind": "notice",
+      "sha256": "a80880a56c0f7f1e8cf838544ff193d30e66dd562c117e07acba58c9063c62f9",
+      "sourceUrl": "https://raw.githubusercontent.com/asmjit/asmjit/d3fbf7c9bc7c1d1365a94a45614b91c5a3706b81/LICENSE.md",
+      "sourceRepository": "https://github.com/asmjit/asmjit",
+      "sourceCommit": "d3fbf7c9bc7c1d1365a94a45614b91c5a3706b81",
+      "evidence": "FBGEMM dbc3157bf256f1339b3fa1fef2be89ac4078be0e pins this asmjit submodule. asmjit.dll package identity is hash-confirmed separately; final build source inputs remain unverified.",
+      "packages": [ { "id": "libtorch-cpu-win-x64", "version": "2.5.1" } ]
+    },
+    {
+      "file": "harfbuzz-4584bcd-COPYING",
+      "artifactKind": "notice",
+      "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+      "sourceUrl": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/4584bcdc326564829d3cee3572386c90e4fd1974/COPYING",
+      "sourceRepository": "https://github.com/harfbuzz/harfbuzz",
+      "sourceCommit": "4584bcdc326564829d3cee3572386c90e4fd1974",
+      "evidence": "HarfBuzzSharp 7.3.0.3 source/dependency mapping pins this HarfBuzz source; headers report 7.3.0. Windows x64 DLL matches the NuGet asset. Notice is release-source provenance, not a complete release build lock.",
+      "packages": [ { "id": "HarfBuzzSharp.NativeAssets.Win32", "version": "7.3.0.3" } ]
+    },
+    {
+      "file": "libgifcodec-d06d2a6-LICENSE.md",
+      "artifactKind": "notice",
+      "sha256": "d56bafdaeaa793331a29e9766b7efe66524c98533da798a57201e291863ef625",
+      "sourceUrl": "https://skia.googlesource.com/libgifcodec/+/d06d2a6d42baf6c0c91cacc28df2542a911d05fe/LICENSE.md?format=TEXT",
+      "sourceRepository": "https://skia.googlesource.com/libgifcodec",
+      "sourceCommit": "d06d2a6d42baf6c0c91cacc28df2542a911d05fe",
+      "evidence": "Both Skia release-source revisions pin this codec. Gitiles base64 transport decoded without text normalization; bytes match LICENSE.md inside the pinned archive. Reader files are MPL 1.1/GPL 2-or-later/LGPL 2.1-or-later; other files carry BSD terms. Final inclusion is unverified.",
+      "packages": [
+        { "id": "SkiaSharp.NativeAssets.Win32", "version": "2.88.9" },
+        { "id": "SkiaSharp.NativeAssets.Win32", "version": "2.88.6" }
+      ]
+    },
+    {
+      "file": "libgifcodec-d06d2a6.tar.gz",
+      "artifactKind": "source-archive",
+      "sha256": "dfbe86fac1d6b884a5ab176a69c74ab4a2c6a7704373efbe094d127b91800996",
+      "sourceUrl": "https://skia.googlesource.com/libgifcodec/+archive/d06d2a6d42baf6c0c91cacc28df2542a911d05fe.tar.gz",
+      "sourceRepository": "https://skia.googlesource.com/libgifcodec",
+      "sourceCommit": "d06d2a6d42baf6c0c91cacc28df2542a911d05fe",
+      "evidence": "Exact pinned upstream codec source archive, available offline as a conservative supplement for both Skia release-source pins. Not proven exact binary corresponding source; final GN/linker inputs and any modifications remain unknown.",
+      "packages": [
+        { "id": "SkiaSharp.NativeAssets.Win32", "version": "2.88.9" },
+        { "id": "SkiaSharp.NativeAssets.Win32", "version": "2.88.6" }
+      ]
+    },
+    {
+      "file": "MPL-1.1.txt",
+      "artifactKind": "license-text",
+      "sha256": "f849fc26a7a99981611a3a370e83078deb617d12a45776d6c4cada4d338be469",
+      "sourceUrl": "https://www.mozilla.org/media/MPL/1.1/index.0c5913925d40.txt",
+      "sourceRepository": "https://www.mozilla.org",
+      "sourceCommit": null,
+      "evidence": "Full MPL 1.1 from Mozilla's content-addressed document URL supplements the codec's abbreviated tri-license header. This is not selection of GPL, or legal approval of any license path.",
+      "packages": [
+        { "id": "SkiaSharp.NativeAssets.Win32", "version": "2.88.9" },
+        { "id": "SkiaSharp.NativeAssets.Win32", "version": "2.88.6" }
+      ]
+    }
+  ],
+  "packageEvidence": [
+    {
+      "id": "SkiaSharp.NativeAssets.Win32", "version": "2.88.9",
+      "application": "gui",
+      "sourcePins": { "SkiaSharp": "9699cdf046a989423a5e5eca68e7fd813486d81c", "Skia": "4bed689c9c9eb77a120c6a9d54af6a572c85d1c2", "libgifcodec": "d06d2a6d42baf6c0c91cacc28df2542a911d05fe" },
+      "binaries": [ { "file": "libSkiaSharp.dll", "packageAsset": "runtimes\\win-x64\\native\\libSkiaSharp.dll", "sha256": "9a0d95e8caaa852c70d085af6a40a744242172ad9ea3fd6bc7599875a8a1dbcd" } ]
+    },
+    {
+      "id": "SkiaSharp.NativeAssets.Win32", "version": "2.88.6",
+      "application": "runner",
+      "sourcePins": { "SkiaSharp": "e2c5c86249621857107c779af0f79b4d06613766", "Skia": "5f8792a3185e4a0095f9d1c00e733af94f1720e7", "libgifcodec": "d06d2a6d42baf6c0c91cacc28df2542a911d05fe" },
+      "binaries": [ { "file": "libSkiaSharp.dll", "packageAsset": "runtimes\\win-x64\\native\\libSkiaSharp.dll", "sha256": "4157658aa5b75683e01953df4bd5cd1cc9ce313f4eed026d5fce31f80f4ed7ca" } ]
+    },
+    {
+      "id": "HarfBuzzSharp.NativeAssets.Win32", "version": "7.3.0.3",
+      "application": "gui",
+      "sourcePins": { "HarfBuzz": "4584bcdc326564829d3cee3572386c90e4fd1974" },
+      "binaries": [ { "file": "libHarfBuzzSharp.dll", "packageAsset": "runtimes\\win-x64\\native\\libHarfBuzzSharp.dll", "sha256": "a54cfda99ffb965d4daa307c381763051ee638b629bfc0f424feb7a8046a7e36" } ]
+    },
+    {
+      "id": "libtorch-cpu-win-x64", "version": "2.5.1",
+      "application": "runner",
+      "sourcePins": { "PyTorch": "a8d6afb511a69687bbb2b7e88a3cf67917e1697e", "FBGEMM": "dbc3157bf256f1339b3fa1fef2be89ac4078be0e", "asmjit": "d3fbf7c9bc7c1d1365a94a45614b91c5a3706b81" },
+      "supplierPackagingUrl": "https://github.com/dotnet/TorchSharp/blob/1386867bf2c97a29891686f6852c15f7ea19873b/src/Redist/libtorch-cpu/libtorch-cpu.proj",
+      "supplierBinaryArchiveUrl": "https://download.pytorch.org/libtorch/cpu/libtorch-win-shared-with-deps-2.5.1%2Bcpu.zip",
+      "supplierRecordedArchiveSha256": "176f3c501e50694cec2f23ca512ca36c0c268f523e90d91c8fca57bed56a6a65",
+      "binaries": [
+        { "file": "torch_cpu.dll", "packageAsset": "runtimes\\win-x64\\native\\torch_cpu.dll", "sha256": "e64953a7614b8a6ea50d262285183861401ba7ee2bb4c62cc028301a217ecc81" },
+        { "file": "fbgemm.dll", "packageAsset": "runtimes\\win-x64\\native\\fbgemm.dll", "sha256": "f5e606749f1b30cb9ef00319b874c892a54b0af683a0312ce43293e483384dc3" },
+        { "file": "asmjit.dll", "packageAsset": "runtimes\\win-x64\\native\\asmjit.dll", "sha256": "2d598f1546ac34657973c509450bbf564b6a880698a1869abb320d90cc833ab8" },
+        { "file": "uv.dll", "packageAsset": "runtimes\\win-x64\\native\\uv.dll", "sha256": "d6e517084425092066d4b26678320eb60edf2c79ade855bd67b829113f999da6" },
+        { "file": "libiomp5md.dll", "packageAsset": "runtimes\\win-x64\\native\\libiomp5md.dll", "sha256": "7f37e24b28383b21a06a198927c3adda2f0e3a780d553922b3819220e84f7615" }
+      ]
+    },
+    {
+      "id": "Avalonia.Angle.Windows.Natives", "version": "2.1.22045.20230930",
+      "application": "gui",
+      "sourcePins": { "nuspecRepository": "26406952a84f41c4be1e762884cda61fd2e022a9" },
+      "sourceDeclaredPackageVersion": "2.2.0.20230930",
+      "binaries": [ { "file": "av_libglesv2.dll", "packageAsset": "runtimes\\win-x64\\native\\av_libglesv2.dll", "sha256": "caff1be1faee32f7c5bfba9162ee617c347aad40772caa9a1aff794e3a191420" } ]
+    }
+  ],
+  "binaryEvidenceScope": "On 2026-11-28 existing artifacts\\publish Windows x64 binaries matched these local NuGet assets by SHA-256. This confirms package provenance only, not exact native build inputs. Official archive hash is supplier-recorded, not a new archive download verification.",
+  "reviewItems": [
+    {
+      "id": "skia-gif-final-build", "status": "pending",
+      "requiredEvidence": "Obtain both released Skia Windows GN arguments, linker inputs and source modifications; confirm libgifcodec and SkGifImageReader inclusion and exact corresponding source. Confirm whether tri-licensed mozzconf.h is included and provide its exact source/notice if applicable.",
+      "evidenceUrls": [
+        "https://github.com/mono/skia/blob/4bed689c9c9eb77a120c6a9d54af6a572c85d1c2/gn/skia.gni#L70-L115",
+        "https://github.com/mono/skia/blob/4bed689c9c9eb77a120c6a9d54af6a572c85d1c2/BUILD.gn#L909-L925",
+        "https://github.com/mono/skia/blob/4bed689c9c9eb77a120c6a9d54af6a572c85d1c2/BUILD.gn#L1161-L1170",
+        "https://github.com/mono/SkiaSharp/blob/9699cdf046a989423a5e5eca68e7fd813486d81c/native/windows/build.cake#L38-L57",
+        "https://github.com/mono/skia/blob/5f8792a3185e4a0095f9d1c00e733af94f1720e7/DEPS"
+      ]
+    },
+    {
+      "id": "pytorch-windows-build-lock", "status": "pending",
+      "requiredEvidence": "Obtain actual PyTorch 2.5.1 Windows builder commit, build log, environment/package lock, libuv patch/build and Intel OpenMP package/version/notices, and embedded dependency inputs. Mutable release/2.5 branch evidence does not establish the actual environment. Do not infer versions from DLL filenames or substitute LLVM OpenMP terms for Intel OpenMP.",
+      "evidenceUrls": [
+        "https://github.com/pytorch/builder/blob/aec5fb5de2380a9084f4bb430eec4e576066a17c/windows/condaenv.bat#L18-L25",
+        "https://github.com/pytorch/builder/blob/aec5fb5de2380a9084f4bb430eec4e576066a17c/windows/internal/copy_cpu.bat#L1-L3"
+      ]
+    },
+    {
+      "id": "angle-source-package-version", "status": "pending",
+      "requiredEvidence": "Supplier must reconcile package 2.1.22045.20230930 with nuspec source project version 2.2.0.20230930 and confirm actual release build inputs. The pinned BSD license matches the supplier notice, but the version mismatch remains unresolved.",
+      "evidenceUrls": [
+        "https://github.com/AvaloniaUI/angle/blob/26406952a84f41c4be1e762884cda61fd2e022a9/nuget/Avalonia.Angle.Windows.Natives.csproj#L4-L6",
+        "https://raw.githubusercontent.com/AvaloniaUI/angle/26406952a84f41c4be1e762884cda61fd2e022a9/LICENSE"
+      ]
+    }
+  ]
+}

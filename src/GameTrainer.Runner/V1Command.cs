@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using GameTrainer.Brain;
 using GameTrainer.Core;
@@ -27,13 +28,44 @@ public static class V1Command
     private sealed record StartResult(int Row, int Col, int Episodes, int Wins);
     private sealed record Evaluation(int Episodes, int Wins, int Truncations, int TotalSteps,
         float MeanReward, float GoalRate, IReadOnlyList<StartResult> Starts);
-    private sealed record SeedResult(int Seed, int EnvironmentSeed, int ActionSeed, int EvaluationSeed,
-        int EvaluationActionSeed, int BaselineActionSeed, string Version, string CheckpointPath, double TrainingSeconds,
-        double EvaluationSeconds, Evaluation Evaluation, Evaluation RandomBaseline);
-    private sealed record Report(string Version, string GameId, string Status, bool Passed,
-        float TargetGoalRate, float? AggregateGoalRate, float? RandomGoalRate, int RequiredSeeds,
-        int EvaluationEpisodesPerSeed, int CpuThreads, string Runtime, TrainingConfig Config,
-        IReadOnlyList<SeedResult> Runs, string? Failure = null);
+    private sealed record SeedPlan(int Seed, int EnvironmentSeed, int ActionSeed, int EvaluationSeed,
+        int EvaluationActionSeed, int BaselineActionSeed)
+    {
+        public static SeedPlan For(int seed) => new(seed, 100 + seed, 200 + seed, 1000 + seed, 3000 + seed, 5000 + seed);
+    }
+
+    private sealed record Timings(double TrainingSeconds, double EvaluationSeconds);
+
+    // Plan and Timings are grouped in code but serialized flat to keep report.json's schema stable.
+    private sealed record SeedResult(SeedPlan Plan, string Version, string CheckpointPath, Timings Timings,
+        Evaluation Evaluation, Evaluation RandomBaseline)
+    {
+        [JsonIgnore] public SeedPlan Plan { get; init; } = Plan;
+        [JsonIgnore] public Timings Timings { get; init; } = Timings;
+        public int Seed => Plan.Seed;
+        public int EnvironmentSeed => Plan.EnvironmentSeed;
+        public int ActionSeed => Plan.ActionSeed;
+        public int EvaluationSeed => Plan.EvaluationSeed;
+        public int EvaluationActionSeed => Plan.EvaluationActionSeed;
+        public int BaselineActionSeed => Plan.BaselineActionSeed;
+        public double TrainingSeconds => Timings.TrainingSeconds;
+        public double EvaluationSeconds => Timings.EvaluationSeconds;
+    }
+
+    private sealed record Protocol(float TargetGoalRate, int RequiredSeeds, int EvaluationEpisodesPerSeed,
+        int CpuThreads, string Runtime);
+
+    private sealed record Report(string Version, string GameId, string Status, bool Passed, Protocol Protocol,
+        float? AggregateGoalRate, float? RandomGoalRate, TrainingConfig Config,
+        IReadOnlyList<SeedResult> Runs, string? Failure = null)
+    {
+        [JsonIgnore] public Protocol Protocol { get; init; } = Protocol;
+        public float TargetGoalRate => Protocol.TargetGoalRate;
+        public int RequiredSeeds => Protocol.RequiredSeeds;
+        public int EvaluationEpisodesPerSeed => Protocol.EvaluationEpisodesPerSeed;
+        public int CpuThreads => Protocol.CpuThreads;
+        public string Runtime => Protocol.Runtime;
+    }
     private sealed record ReplayFrame(int Step, int? Action, string ActionName, float Reward, string Rgb);
     private sealed record ReplayEpisode(int Seed, int EvaluationSeed, int Episode, int StartRow,
         int StartCol, string CheckpointPath, bool Won, bool Truncated, IReadOnlyList<ReplayFrame> Frames);
@@ -67,9 +99,9 @@ public static class V1Command
         var config = new TrainingConfig(TotalEpisodes: options.Episodes);
         var results = new List<SeedResult>();
         var replay = new List<ReplayEpisode>();
-        var report = new Report(options.Version, descriptor.Id, "Running", false, TargetGoalRate,
-            null, null, SeedCount, EvaluationEpisodes, 1, System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
-            config, []);
+        var protocol = new Protocol(TargetGoalRate, SeedCount, EvaluationEpisodes, 1,
+            System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
+        var report = new Report(options.Version, descriptor.Id, "Running", false, protocol, null, null, config, []);
         WriteReport(reportPath, report);
         var originalThreads = get_num_threads();
         var activeSeed = 0;
@@ -84,11 +116,7 @@ public static class V1Command
             {
                 activeSeed = seed;
                 var version = $"{options.Version}-seed-{seed}";
-                var environmentSeed = 100 + seed;
-                var actionSeed = 200 + seed;
-                var evaluationSeed = 1000 + seed;
-                var evaluationActionSeed = 3000 + seed;
-                var baselineActionSeed = 5000 + seed;
+                var plan = SeedPlan.For(seed);
                 var checkpointPath = store.GetWeightsPath(descriptor.Id, version);
                 output.WriteLine($"Seed {seed}/{SeedCount}: training from pixels...");
                 manual_seed(seed);
@@ -96,8 +124,8 @@ public static class V1Command
                 using (var student = new ModularPolicy(descriptor.Spec, TrainingModality.Visual))
                 {
                     new GenerationalPpoTrainer().Train(
-                        descriptor.CreateEnvironment(new Random(environmentSeed)), student,
-                        config: config, rng: new Random(actionSeed),
+                        descriptor.CreateEnvironment(new Random(plan.EnvironmentSeed)), student,
+                        config: config, rng: new Random(plan.ActionSeed),
                         onMetric: metric =>
                         {
                             store.AppendMetricPoint(descriptor.Id, version, metric);
@@ -114,19 +142,19 @@ public static class V1Command
                 {
                     reloaded.LoadWeights(checkpointPath);
                     reloaded.eval();
-                    evaluation = Evaluate(reloaded, evaluationSeed, evaluationActionSeed, checkpointPath,
+                    evaluation = Evaluate(reloaded, plan.EvaluationSeed, plan.EvaluationActionSeed, checkpointPath,
                         seed == 1 ? replay : null, seed);
                 }
-                var baseline = Evaluate(null, evaluationSeed, baselineActionSeed, "", null);
-                results.Add(new SeedResult(seed, environmentSeed, actionSeed, evaluationSeed, evaluationActionSeed, baselineActionSeed,
-                    version, checkpointPath, trainingSeconds, timer.Elapsed.TotalSeconds, evaluation, baseline));
+                var baseline = Evaluate(null, plan.EvaluationSeed, plan.BaselineActionSeed, "", null);
+                results.Add(new SeedResult(plan, version, checkpointPath,
+                    new Timings(trainingSeconds, timer.Elapsed.TotalSeconds), evaluation, baseline));
 
                 var (weightsRel, metricsRel, logRel) = CatalogStore.GetRelativeRunPaths(descriptor.Id, version);
                 store.RecordModelVersion(descriptor.Id, new ModelVersionEntry(
                     version, TrainingModality.Visual, GenerationalMode.Scratch, null, DateTimeOffset.UtcNow,
                     evaluation.MeanReward, evaluation.GoalRate, config.TotalEpisodes, weightsRel, metricsRel, logRel));
                 store.AppendLogLine(descriptor.Id, version,
-                    $"Saved checkpoint evaluation: {evaluation.Wins}/{EvaluationEpisodes} goals ({evaluation.GoalRate:P2}); evaluation seed {evaluationSeed}.");
+                    $"Saved checkpoint evaluation: {evaluation.Wins}/{EvaluationEpisodes} goals ({evaluation.GoalRate:P2}); evaluation seed {plan.EvaluationSeed}.");
                 report = report with { Runs = results.ToArray() };
                 WriteReport(reportPath, report);
                 if (seed == 1)

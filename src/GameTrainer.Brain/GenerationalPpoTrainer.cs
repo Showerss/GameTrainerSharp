@@ -71,7 +71,7 @@ public sealed class GenerationalPpoTrainer
                 $"A frozen parent policy is required when training in {mode} mode.");
         }
 
-        cfgCheck(config ??= new TrainingConfig());
+        ValidateConfig(config ??= new TrainingConfig());
         rng ??= new Random();
 
         if (mode == GenerationalMode.CoachAndCopyHead && parent is not null)
@@ -406,7 +406,7 @@ public sealed class GenerationalPpoTrainer
         return probs.Length - 1;
     }
 
-    private static void cfgCheck(TrainingConfig config)
+    private static void ValidateConfig(TrainingConfig config)
     {
         if (config.TotalEpisodes <= 0)
             throw new ArgumentOutOfRangeException(nameof(config), "TotalEpisodes must be positive.");

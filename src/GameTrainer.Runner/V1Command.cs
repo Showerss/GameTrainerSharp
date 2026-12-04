@@ -76,18 +76,8 @@ public static class V1Command
         var options = ParseOptions(args);
         var descriptor = new GridWorldRandomDescriptor();
         var benchmarkDirectory = Path.Combine(options.CatalogDirectory, "benchmarks", options.Version);
-        RequireAbsent(benchmarkDirectory);
-        for (var seed = 1; seed <= SeedCount; seed++)
-            RequireAbsent(Path.Combine(options.CatalogDirectory, "runs", descriptor.Id, $"{options.Version}-seed-{seed}"));
-
         var store = new CatalogStore(options.CatalogDirectory);
-        var existing = store.GetGame(descriptor.Id);
-        for (var seed = 1; seed <= SeedCount; seed++)
-        {
-            if (existing?.Versions.Any(version =>
-                    string.Equals(version.Version, $"{options.Version}-seed-{seed}", StringComparison.OrdinalIgnoreCase)) == true)
-                throw AlreadyExists($"{options.Version}-seed-{seed}");
-        }
+        RequireNewEvidence(options, descriptor, store, benchmarkDirectory);
 
         ErrorDiagnostic.Run(ErrorCodes.BenchmarkWriteFailed,
             () => Directory.CreateDirectory(benchmarkDirectory), ("path", benchmarkDirectory));
@@ -115,51 +105,11 @@ public static class V1Command
             for (var seed = 1; seed <= SeedCount; seed++)
             {
                 activeSeed = seed;
-                var version = $"{options.Version}-seed-{seed}";
-                var plan = SeedPlan.For(seed);
-                var checkpointPath = store.GetWeightsPath(descriptor.Id, version);
-                output.WriteLine($"Seed {seed}/{SeedCount}: training from pixels...");
-                manual_seed(seed);
-                var timer = Stopwatch.StartNew();
-                using (var student = new ModularPolicy(descriptor.Spec, TrainingModality.Visual))
-                {
-                    new GenerationalPpoTrainer().Train(
-                        descriptor.CreateEnvironment(new Random(plan.EnvironmentSeed)), student,
-                        config: config, rng: new Random(plan.ActionSeed),
-                        onMetric: metric =>
-                        {
-                            store.AppendMetricPoint(descriptor.Id, version, metric);
-                            if (metric.Episode % 100 == 0 || metric.Episode == config.TotalEpisodes)
-                                output.WriteLine($"  Seed {seed}: episode {metric.Episode}/{config.TotalEpisodes}, rollout goals {metric.GoalRate:P1}");
-                        },
-                        onLog: line => store.AppendLogLine(descriptor.Id, version, line));
-                    student.SaveWeights(checkpointPath);
-                }
-                var trainingSeconds = timer.Elapsed.TotalSeconds;
-                timer.Restart();
-                Evaluation evaluation;
-                using (var reloaded = new ModularPolicy(descriptor.Spec, TrainingModality.Visual))
-                {
-                    reloaded.LoadWeights(checkpointPath);
-                    reloaded.eval();
-                    evaluation = Evaluate(reloaded, plan.EvaluationSeed, plan.EvaluationActionSeed, checkpointPath,
-                        seed == 1 ? replay : null, seed);
-                }
-                var baseline = Evaluate(null, plan.EvaluationSeed, plan.BaselineActionSeed, "", null);
-                results.Add(new SeedResult(plan, version, checkpointPath,
-                    new Timings(trainingSeconds, timer.Elapsed.TotalSeconds), evaluation, baseline));
-
-                var (weightsRel, metricsRel, logRel) = CatalogStore.GetRelativeRunPaths(descriptor.Id, version);
-                store.RecordModelVersion(descriptor.Id, new ModelVersionEntry(
-                    version, TrainingModality.Visual, GenerationalMode.Scratch, null, DateTimeOffset.UtcNow,
-                    evaluation.MeanReward, evaluation.GoalRate, config.TotalEpisodes, weightsRel, metricsRel, logRel));
-                store.AppendLogLine(descriptor.Id, version,
-                    $"Saved checkpoint evaluation: {evaluation.Wins}/{EvaluationEpisodes} goals ({evaluation.GoalRate:P2}); evaluation seed {plan.EvaluationSeed}.");
+                results.Add(RunSeed(seed, options, descriptor, config, store, output, replay));
                 report = report with { Runs = results.ToArray() };
                 WriteReport(reportPath, report);
                 if (seed == 1)
                     WritePlayback(playbackPath, options.Version, replay);
-                output.WriteLine($"Seed {seed}: reloaded model {evaluation.GoalRate:P2}, random {baseline.GoalRate:P2}; training {trainingSeconds:0.0}s.");
             }
 
             var aggregate = results.Average(result => result.Evaluation.GoalRate);
@@ -178,23 +128,95 @@ public static class V1Command
             output.WriteLine($"Watch:  {playbackPath}");
             return passed ? 0 : 2;
         }
-        catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
+        catch (Exception exception) when (ErrorDiagnostic.AnnotateOperational(exception, null,
+            ("benchmarkVersion", options.Version), ("trainingSeed", activeSeed)))
         {
-            ErrorDiagnostic.Annotate(exception, null, ("benchmarkVersion", options.Version), ("trainingSeed", activeSeed));
-            try
-            {
-                WriteReport(reportPath, report with { Status = "Failed", Failure = ErrorDiagnostic.Format(exception) });
-            }
-            catch (Exception reportException) when (ErrorDiagnostic.IsOperational(reportException))
-            {
-                error.WriteLine(ErrorDiagnostic.Format(reportException));
-            }
+            WriteFailureReport(reportPath, report, exception, error);
             throw;
         }
         finally
         {
             set_num_threads(originalThreads);
         }
+    }
+
+    private static void RequireNewEvidence(Options options, IGameDescriptor descriptor, CatalogStore store,
+        string benchmarkDirectory)
+    {
+        RequireAbsent(benchmarkDirectory);
+        for (var seed = 1; seed <= SeedCount; seed++)
+            RequireAbsent(Path.Combine(options.CatalogDirectory, "runs", descriptor.Id, $"{options.Version}-seed-{seed}"));
+
+        var existing = store.GetGame(descriptor.Id);
+        for (var seed = 1; seed <= SeedCount; seed++)
+        {
+            if (existing?.Versions.Any(version =>
+                    string.Equals(version.Version, $"{options.Version}-seed-{seed}", StringComparison.OrdinalIgnoreCase)) == true)
+                throw AlreadyExists($"{options.Version}-seed-{seed}");
+        }
+    }
+
+    private static void WriteFailureReport(string reportPath, Report report, Exception exception, TextWriter error)
+    {
+        try
+        {
+            WriteReport(reportPath, report with { Status = "Failed", Failure = ErrorDiagnostic.Format(exception) });
+        }
+        catch (Exception reportException) when (ErrorDiagnostic.IsOperational(reportException))
+        {
+            error.WriteLine(ErrorDiagnostic.Format(reportException));
+        }
+    }
+
+    private static SeedResult RunSeed(int seed, Options options, IGameDescriptor descriptor, TrainingConfig config,
+        CatalogStore store, TextWriter output, List<ReplayEpisode> replay)
+    {
+        var version = $"{options.Version}-seed-{seed}";
+        var plan = SeedPlan.For(seed);
+        var checkpointPath = store.GetWeightsPath(descriptor.Id, version);
+        output.WriteLine($"Seed {seed}/{SeedCount}: training from pixels...");
+        manual_seed(seed);
+        var timer = Stopwatch.StartNew();
+        TrainAndSave(descriptor, config, store, output, seed, version, plan, checkpointPath);
+        var trainingSeconds = timer.Elapsed.TotalSeconds;
+        timer.Restart();
+        Evaluation evaluation;
+        using (var reloaded = new ModularPolicy(descriptor.Spec, TrainingModality.Visual))
+        {
+            reloaded.LoadWeights(checkpointPath);
+            reloaded.eval();
+            evaluation = Evaluate(reloaded, plan.EvaluationSeed, plan.EvaluationActionSeed, checkpointPath,
+                seed == 1 ? replay : null, seed);
+        }
+        var baseline = Evaluate(null, plan.EvaluationSeed, plan.BaselineActionSeed, "", null);
+        var result = new SeedResult(plan, version, checkpointPath,
+            new Timings(trainingSeconds, timer.Elapsed.TotalSeconds), evaluation, baseline);
+
+        var (weightsRel, metricsRel, logRel) = CatalogStore.GetRelativeRunPaths(descriptor.Id, version);
+        store.RecordModelVersion(descriptor.Id, new ModelVersionEntry(
+            version, TrainingModality.Visual, GenerationalMode.Scratch, null, DateTimeOffset.UtcNow,
+            evaluation.MeanReward, evaluation.GoalRate, config.TotalEpisodes, weightsRel, metricsRel, logRel));
+        store.AppendLogLine(descriptor.Id, version,
+            $"Saved checkpoint evaluation: {evaluation.Wins}/{EvaluationEpisodes} goals ({evaluation.GoalRate:P2}); evaluation seed {plan.EvaluationSeed}.");
+        output.WriteLine($"Seed {seed}: reloaded model {evaluation.GoalRate:P2}, random {baseline.GoalRate:P2}; training {trainingSeconds:0.0}s.");
+        return result;
+    }
+
+    private static void TrainAndSave(IGameDescriptor descriptor, TrainingConfig config, CatalogStore store,
+        TextWriter output, int seed, string version, SeedPlan plan, string checkpointPath)
+    {
+        using var student = new ModularPolicy(descriptor.Spec, TrainingModality.Visual);
+        new GenerationalPpoTrainer().Train(
+            descriptor.CreateEnvironment(new Random(plan.EnvironmentSeed)), student,
+            config: config, rng: new Random(plan.ActionSeed),
+            onMetric: metric =>
+            {
+                store.AppendMetricPoint(descriptor.Id, version, metric);
+                if (metric.Episode % 100 == 0 || metric.Episode == config.TotalEpisodes)
+                    output.WriteLine($"  Seed {seed}: episode {metric.Episode}/{config.TotalEpisodes}, rollout goals {metric.GoalRate:P1}");
+            },
+            onLog: line => store.AppendLogLine(descriptor.Id, version, line));
+        student.SaveWeights(checkpointPath);
     }
 
     private static Options ParseOptions(string[] args)

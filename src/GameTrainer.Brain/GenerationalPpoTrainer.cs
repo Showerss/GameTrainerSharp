@@ -103,62 +103,10 @@ public sealed class GenerationalPpoTrainer
             var batchStartEpisode = episode - batchBuffer.Count;
             try
             {
-                env.Reset();
-                var trajectory = new List<StepTransition>();
-                var episodeReward = 0f;
-                var reachedGoal = false;
-
-                while (true)
-                {
-                    step++;
-                    var obsFlat = student.Modality == TrainingModality.Vector
-                        ? env.GetVectorObservation()
-                        : env.GetVisualObservation().Pixels;
-                    FiniteValues.Require(obsFlat, "observation");
-
-                    float[]? parentProbs = null;
-                    if (parent is not null && mode != GenerationalMode.Scratch)
-                    {
-                        try
-                        {
-                            parentProbs = parent.GetActionProbabilities(env);
-                        }
-                        catch (Exception exception) when (
-                            ErrorDiagnostic.AnnotateOperational(exception, null, ("policyRole", "parent")))
-                        {
-                            throw;
-                        }
-                    }
-
-                    var (actionIndex, logProb, value, _) = student.SampleAction(env, rng);
-                    var outcome = env.Step(actionIndex);
-                    FiniteValues.Require(outcome.Reward, "reward");
-
-                    trajectory.Add(new StepTransition(
-                        obsFlat,
-                        actionIndex,
-                        logProb,
-                        value,
-                        outcome.Reward,
-                        outcome.Done,
-                        parentProbs));
-
-                    episodeReward += outcome.Reward;
-                    FiniteValues.Require(episodeReward, "episodeReward");
-                    if (outcome.Terminated)
-                    {
-                        reachedGoal = true;
-                    }
-
-                    if (outcome.Done)
-                    {
-                        break;
-                    }
-                }
-
-                batchBuffer.Add(trajectory);
-                batchRewards.Add(episodeReward);
-                batchGoals.Add(reachedGoal ? 1 : 0);
+                var rollout = CollectEpisode(env, student, parent, mode, rng, () => ++step);
+                batchBuffer.Add(rollout.Trajectory);
+                batchRewards.Add(rollout.Reward);
+                batchGoals.Add(rollout.ReachedGoal ? 1 : 0);
 
                 var isBatchBoundary = batchBuffer.Count >= config.BatchEpisodes || episode == config.TotalEpisodes;
                 if (!isBatchBoundary)
@@ -207,6 +155,65 @@ public sealed class GenerationalPpoTrainer
             FinalGoalRate: finalGoalRate,
             TotalEpisodes: config.TotalEpisodes,
             Metrics: metrics);
+    }
+
+    private sealed record Rollout(List<StepTransition> Trajectory, float Reward, bool ReachedGoal);
+
+    // nextStep advances the caller's one-based step counter so failures report the failing step.
+    private static Rollout CollectEpisode(
+        IGameEnvironment env,
+        ModularPolicy student,
+        ModularPolicy? parent,
+        GenerationalMode mode,
+        Random rng,
+        Func<int> nextStep)
+    {
+        env.Reset();
+        var trajectory = new List<StepTransition>();
+        var episodeReward = 0f;
+        var reachedGoal = false;
+
+        while (true)
+        {
+            nextStep();
+            var obsFlat = student.Modality == TrainingModality.Vector
+                ? env.GetVectorObservation()
+                : env.GetVisualObservation().Pixels;
+            FiniteValues.Require(obsFlat, "observation");
+
+            var parentProbs = parent is not null && mode != GenerationalMode.Scratch
+                ? GetParentProbabilities(parent, env)
+                : null;
+
+            var (actionIndex, logProb, value, _) = student.SampleAction(env, rng);
+            var outcome = env.Step(actionIndex);
+            FiniteValues.Require(outcome.Reward, "reward");
+
+            trajectory.Add(new StepTransition(
+                obsFlat, actionIndex, logProb, value, outcome.Reward, outcome.Done, parentProbs));
+
+            episodeReward += outcome.Reward;
+            FiniteValues.Require(episodeReward, "episodeReward");
+            reachedGoal |= outcome.Terminated;
+
+            if (outcome.Done)
+            {
+                return new Rollout(trajectory, episodeReward, reachedGoal);
+            }
+        }
+    }
+
+    private static float[] GetParentProbabilities(ModularPolicy parent, IGameEnvironment env)
+    {
+        try
+        {
+            return parent.GetActionProbabilities(env);
+        }
+        catch (Exception exception) when (
+            ErrorDiagnostic.AnnotateOperational(exception, null, ("policyRole", "parent")))
+        {
+            throw;
+        }
     }
 
     /// <summary>Evaluates with the same inference/reward guards and one-based evaluation context.</summary>

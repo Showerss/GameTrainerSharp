@@ -186,7 +186,7 @@ public static class RunnerCommand
                 if ((File.GetAttributes(parentPath) & FileAttributes.Directory) != 0)
                     throw new IOException("The parent weights path is a directory, not a checkpoint file.");
             }
-            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            catch (Exception exception) when (ErrorDiagnostic.IsMissingPath(exception))
             {
                 ErrorDiagnostic.Annotate(exception, ErrorCodes.ModelParentWeightsNotFound);
                 throw;

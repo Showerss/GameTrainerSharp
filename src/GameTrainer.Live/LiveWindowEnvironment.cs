@@ -49,10 +49,9 @@ public sealed class LiveWindowEnvironment : IGameEnvironment
             var win = RunReader(() => _profile.Reader.IsWin(state));
             _tick = new(window, frame, state, 0, done, win);
         }
-        catch (Exception error) when (ErrorDiagnostic.IsOperational(error))
+        catch (Exception error) when (ErrorDiagnostic.AnnotateOperational(error, null,
+            ("windowTitle", _profile.WindowTitleContains), ("liveOperation", "reset")))
         {
-            ErrorDiagnostic.Annotate(error, null,
-                ("windowTitle", _profile.WindowTitleContains), ("liveOperation", "reset"));
             throw;
         }
     }
@@ -80,10 +79,10 @@ public sealed class LiveWindowEnvironment : IGameEnvironment
             _tick = new(previous.Window, frame, state, steps, outcome.Done, win);
             return outcome;
         }
-        catch (Exception error) when (ErrorDiagnostic.IsOperational(error))
+        catch (Exception error) when (ErrorDiagnostic.AnnotateOperational(error, null,
+            ("windowTitle", _profile.WindowTitleContains), ("liveOperation", "step"),
+            ("actionIndex", actionIndex), ("liveStep", previous.Steps + 1)))
         {
-            ErrorDiagnostic.Annotate(error, null, ("windowTitle", _profile.WindowTitleContains),
-                ("liveOperation", "step"), ("actionIndex", actionIndex), ("liveStep", previous.Steps + 1));
             throw;
         }
     }
@@ -192,10 +191,9 @@ public sealed class LiveWindowEnvironment : IGameEnvironment
                     ("frameWidth", frame.Width), ("frameHeight", frame.Height));
                 throw;
             }
-            catch (Exception error) when (ErrorDiagnostic.IsOperational(error))
+            catch (Exception error) when (ErrorDiagnostic.AnnotateOperational(error, ErrorCodes.LiveReadFailed,
+                ("frameWidth", frame.Width), ("frameHeight", frame.Height)))
             {
-                ErrorDiagnostic.Annotate(error, ErrorCodes.LiveReadFailed,
-                    ("frameWidth", frame.Width), ("frameHeight", frame.Height));
                 throw;
             }
         }

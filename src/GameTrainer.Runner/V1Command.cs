@@ -237,7 +237,7 @@ public static class V1Command
         {
             File.GetAttributes(path);
         }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception exception) when (ErrorDiagnostic.IsMissingPath(exception))
         {
             return;
         }

@@ -38,6 +38,9 @@ public sealed record TrainingSummary(
 /// </summary>
 public sealed class GenerationalPpoTrainer
 {
+    /// <summary>Episodes used for the final summary evaluation and the default <see cref="Evaluate"/> run.</summary>
+    public const int FinalEvaluationEpisodes = 50;
+
     private sealed record StepTransition(
         float[] ObservationFlat,
         int ActionIndex,
@@ -120,9 +123,9 @@ public sealed class GenerationalPpoTrainer
                         {
                             parentProbs = parent.GetActionProbabilities(env);
                         }
-                        catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
+                        catch (Exception exception) when (
+                            ErrorDiagnostic.AnnotateOperational(exception, null, ("policyRole", "parent")))
                         {
-                            ErrorDiagnostic.Annotate(exception, null, ("policyRole", "parent"));
                             throw;
                         }
                     }
@@ -186,17 +189,16 @@ public sealed class GenerationalPpoTrainer
                 batchRewards.Clear();
                 batchGoals.Clear();
             }
-            catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
+            catch (Exception exception) when (ErrorDiagnostic.AnnotateOperational(exception, null,
+                ("trainingStage", stage), ("trainingEpisode", episode), ("trainingStep", step),
+                ("trainingBatchStartEpisode", batchStartEpisode), ("trainingBatchEndEpisode", episode)))
             {
-                ErrorDiagnostic.Annotate(exception, null,
-                    ("trainingStage", stage), ("trainingEpisode", episode), ("trainingStep", step),
-                    ("trainingBatchStartEpisode", batchStartEpisode), ("trainingBatchEndEpisode", episode));
                 throw;
             }
         }
 
-        // Compute final evaluation over 50 episodes to get a clean summary score
-        var (finalMeanReward, finalGoalRate) = Evaluate(env, student, episodes: 50, rng);
+        // A dedicated evaluation pass gives a clean summary score
+        var (finalMeanReward, finalGoalRate) = Evaluate(env, student, FinalEvaluationEpisodes, rng);
         onLog?.Invoke(
             $"Finished training: FinalEval MeanReward={finalMeanReward:+0.00;-0.00}, GoalRate={finalGoalRate * 100f:0.0}%");
 
@@ -211,7 +213,7 @@ public sealed class GenerationalPpoTrainer
     public static (float MeanReward, float GoalRate) Evaluate(
         IGameEnvironment env,
         ModularPolicy policy,
-        int episodes = 50,
+        int episodes = FinalEvaluationEpisodes,
         Random? rng = null)
     {
         rng ??= new Random();
@@ -240,10 +242,9 @@ public sealed class GenerationalPpoTrainer
                     if (outcome.Done) break;
                 }
             }
-            catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
+            catch (Exception exception) when (ErrorDiagnostic.AnnotateOperational(exception, null,
+                ("trainingStage", "evaluation"), ("trainingEpisode", ep + 1), ("trainingStep", step)))
             {
-                ErrorDiagnostic.Annotate(exception, null,
-                    ("trainingStage", "evaluation"), ("trainingEpisode", ep + 1), ("trainingStep", step));
                 throw;
             }
         }
@@ -383,9 +384,9 @@ public sealed class GenerationalPpoTrainer
                     optimizer.step();
                 }
             }
-            catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
+            catch (Exception exception) when (
+                ErrorDiagnostic.AnnotateOperational(exception, null, ("trainingUpdateEpoch", epoch + 1)))
             {
-                ErrorDiagnostic.Annotate(exception, null, ("trainingUpdateEpoch", epoch + 1));
                 throw;
             }
         }

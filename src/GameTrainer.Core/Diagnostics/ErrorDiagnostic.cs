@@ -37,6 +37,21 @@ public static class ErrorDiagnostic
         exception is IOException or UnauthorizedAccessException or JsonException
             or Win32Exception or InvalidOperationException or ArgumentException or NotSupportedException;
 
+    /// <summary>
+    /// Exception filter that annotates operational failures and returns false so the exception
+    /// propagates untouched: <c>catch (Exception e) when (ErrorDiagnostic.AnnotateOperational(e, ...))</c>.
+    /// </summary>
+    public static bool AnnotateOperational(Exception exception, string? code, params (string Key, object? Value)[] context)
+    {
+        if (IsOperational(exception))
+            Annotate(exception, code, context);
+        return false;
+    }
+
+    /// <summary>Recognizes a missing file or directory.</summary>
+    public static bool IsMissingPath(Exception exception) =>
+        exception is FileNotFoundException or DirectoryNotFoundException;
+
     /// <summary>Annotates an expected boundary failure and rethrows the same exception with its stack intact.</summary>
     public static T Run<T>(string code, Func<T> operation, params (string Key, object? Value)[] context)
     {

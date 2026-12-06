@@ -17,7 +17,9 @@ public sealed class GameBoyEnvironmentTests
         float deathPenalty = -1.0f,
         float stepPenalty = -0.005f,
         IReadOnlyList<BootStep>? bootSequence = null,
-        Func<ReadOnlySpan<byte>, GameBoyRamState>? readState = null) =>
+        Func<ReadOnlySpan<byte>, GameBoyRamState>? readState = null,
+        IReadOnlyList<BootStep>? gameplayStartSequence = null,
+        IReadOnlyList<BootStep>? layoutAdvanceSequence = null) =>
         new(
             Id: "gb-test",
             DisplayName: "GB Test",
@@ -39,7 +41,114 @@ public sealed class GameBoyEnvironmentTests
             DeathPenalty: deathPenalty,
             StepPenalty: stepPenalty,
             BootSequence: bootSequence ?? [new BootStep(GameBoyButtons.Start, 3), new BootStep(GameBoyButtons.None, 2)],
-            ReadState: readState ?? (wram => new GameBoyRamState(Score: wram[0], IsGameOver: wram[1] != 0)));
+            ReadState: readState ?? (wram => new GameBoyRamState(Score: wram[0], IsGameOver: wram[1] != 0)),
+            GameplayStartSequence: gameplayStartSequence,
+            LayoutAdvanceSequence: layoutAdvanceSequence);
+
+    // Synthetic pre-gameplay screen: each Select frame advances a layout counter (WRAM[2]);
+    // each A frame enters gameplay (WRAM[3] = 1). Both live in WRAM so save states capture them.
+    private const int LayoutCounterOffset = 2;
+    private const int GameplayFlagOffset = 3;
+
+    private static FakeGameBoyCore CreateLayoutAwareCore()
+    {
+        var core = new FakeGameBoyCore();
+        core.OnStepFrame = c =>
+        {
+            if (c.CurrentButtons == GameBoyButtons.Select && c.Wram[GameplayFlagOffset] == 0)
+                c.Wram[LayoutCounterOffset]++;
+            if (c.CurrentButtons == GameBoyButtons.A)
+                c.Wram[GameplayFlagOffset] = 1;
+        };
+        return core;
+    }
+
+    private static GameBoyGameProfile CreateLayoutProfile() =>
+        CreateProfile(
+            maxJitterFrames: 0,
+            bootSequence: [new BootStep(GameBoyButtons.None, 2)],
+            gameplayStartSequence: [new BootStep(GameBoyButtons.A, 1), new BootStep(GameBoyButtons.None, 1)],
+            layoutAdvanceSequence: [new BootStep(GameBoyButtons.Select, 1), new BootStep(GameBoyButtons.None, 1)]);
+
+    [Fact]
+    public void Observations_UseProfilePixelIntensity_WhenDefined()
+    {
+        using var core = new FakeGameBoyCore();
+        core.FillFramebuffer(255, 255, 255);
+        var profile = CreateProfile(maxJitterFrames: 0, bootSequence: []) with { PixelIntensity = (_, _, _) => 0.25f };
+        using var env = new GameBoyEnvironment(core, profile, SampleRom, rng: new Random(1));
+
+        env.Reset();
+        Assert.All(env.GetVisualObservation().Pixels, v => Assert.Equal(0.25f, v, precision: 5));
+        env.Step(0);
+        Assert.All(env.GetVisualObservation().Pixels, v => Assert.Equal(0.25f, v, precision: 5));
+    }
+
+    [Fact]
+    public void Reset_WithStartLayoutRange_DrawsGameplayStartsOnlyFromThatRange()
+    {
+        using var core = CreateLayoutAwareCore();
+        using var env = new GameBoyEnvironment(
+            core,
+            CreateLayoutProfile(),
+            SampleRom,
+            rng: new Random(7),
+            layouts: new StartLayoutRange(First: 2, Count: 3));
+
+        var seen = new HashSet<int>();
+        for (var episode = 0; episode < 40; episode++)
+        {
+            env.Reset();
+            Assert.Equal(1, core.Wram[GameplayFlagOffset]);
+            Assert.Equal(env.CurrentStartLayout, core.Wram[LayoutCounterOffset]);
+            seen.Add(env.CurrentStartLayout);
+        }
+
+        Assert.Equal([2, 3, 4], seen.Order());
+        // Layouts are built once: four advances (to reach layout 4) and three gameplay starts in total.
+        Assert.Equal(4, core.ButtonHistory.Count(b => b == GameBoyButtons.Select));
+        Assert.Equal(3, core.ButtonHistory.Count(b => b == GameBoyButtons.A));
+    }
+
+    [Fact]
+    public void Reset_WithDefaultSingleLayout_RunsGameplayStartOnceAndNeverAdvancesLayouts()
+    {
+        using var core = CreateLayoutAwareCore();
+        using var env = new GameBoyEnvironment(core, CreateLayoutProfile(), SampleRom, rng: new Random(7));
+
+        env.Reset();
+        env.Step(0);
+        env.Reset();
+
+        Assert.Equal(0, env.CurrentStartLayout);
+        Assert.Equal(0, core.Wram[LayoutCounterOffset]);
+        Assert.Equal(1, core.Wram[GameplayFlagOffset]);
+        Assert.Equal(0, core.ButtonHistory.Count(b => b == GameBoyButtons.Select));
+        Assert.Equal(1, core.ButtonHistory.Count(b => b == GameBoyButtons.A));
+    }
+
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(1, 1)]
+    public void Constructor_RejectsMultipleLayouts_WhenProfileCannotAdvanceLayouts(int first, int count)
+    {
+        using var core = new FakeGameBoyCore();
+        var profile = CreateProfile();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new GameBoyEnvironment(core, profile, SampleRom, layouts: new StartLayoutRange(first, count)));
+    }
+
+    [Theory]
+    [InlineData(-1, 1)]
+    [InlineData(0, 0)]
+    public void Constructor_RejectsInvalidLayoutRange(int first, int count)
+    {
+        using var core = new FakeGameBoyCore();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new GameBoyEnvironment(core, CreateLayoutProfile(), SampleRom, layouts: new StartLayoutRange(first, count)));
+    }
 
     [Fact]
     public void Reset_CapturesStartSaveStateOnce_AndRestoresWithJitterOnSubsequentResets()

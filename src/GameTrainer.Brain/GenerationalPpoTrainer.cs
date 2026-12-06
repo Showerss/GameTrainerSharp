@@ -22,6 +22,7 @@ namespace GameTrainer.Brain;
 /// <param name="GaeLambda">Generalized Advantage Estimation lambda in (0, 1]; 1.0 preserves v1.0 Monte-Carlo returns.</param>
 /// <param name="MinibatchSize">Minibatch size per PPO update step; 0 uses full-batch updates (v1.0 default).</param>
 /// <param name="MaxGradNorm">Maximum L2 norm for gradient clipping; 0 disables clipping (v1.0 default).</param>
+/// <param name="FinalEvaluationEpisodes">Number of post-training evaluation episodes; 0 skips redundant evaluation.</param>
 public sealed record TrainingConfig(
     int TotalEpisodes = 200,
     int BatchEpisodes = 10,
@@ -35,7 +36,8 @@ public sealed record TrainingConfig(
     int DistillationWarmupEpisodes = 120,
     float GaeLambda = 1.0f,
     int MinibatchSize = 0,
-    float MaxGradNorm = 0f);
+    float MaxGradNorm = 0f,
+    int FinalEvaluationEpisodes = 50);
 
 /// <summary>
 /// Summary result returned when a generational training run completes.
@@ -228,8 +230,12 @@ public sealed class GenerationalPpoTrainer
             }
         }
 
-        // Compute final evaluation over 50 episodes to get a clean summary score
-        var (finalMeanReward, finalGoalRate) = Evaluate(env, student, episodes: 50, rng);
+        // Compute final evaluation over configured episodes (0 skips when caller evaluates separately)
+        var (finalMeanReward, finalGoalRate) = config.FinalEvaluationEpisodes > 0
+            ? Evaluate(env, student, episodes: config.FinalEvaluationEpisodes, rng)
+            : metrics.Count > 0
+                ? (metrics[^1].MeanReward, metrics[^1].GoalRate)
+                : (0f, 0f);
         onLog?.Invoke(
             $"Finished training: FinalEval MeanReward={finalMeanReward:+0.00;-0.00}, GoalRate={finalGoalRate * 100f:0.0}%");
 

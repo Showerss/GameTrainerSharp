@@ -18,6 +18,19 @@ Verified directly against MIT-licensed `sameboy_libretro` (using SameBoy's built
 2. `Start` × 10 frames, then `None` × 30 frames — exits the title screen into the gameplay map (`enable_move == 0`, snake ready at `(9, 8)` facing right).
 3. `Start` × 6 frames, then `None` × 2 frames — sets `enable_move = 1` and enters active gameplay (snake begins moving one tile every `UPDATE_SNAKE = 8` frames).
 
+`GbSnakeProfile` inserts nine `Select` taps (2 frames held, 8 released) between steps 2 and 3, using the ROM's built-in
+"Select to add" option to put 10 apples on the board (`num_apples`, the single-player maximum).
+
+## Start Layouts (Apple Placement)
+
+The ROM seeds its apple RNG exactly once, at power-on (`initarand(DIV_REG)` in `main.c`), before any save state is
+captured. Restoring a save state therefore replays an identical apple board every episode, and post-restore jitter
+frames do not change it. To get distinct boards, `GbSnakeProfile.LayoutAdvanceSequence` taps `Select` ten more times on
+the map: the tenth tap wraps 10 -> 1 apple and redraws the whole map (re-rolling every apple from the RNG), and the
+remaining taps restore 10 apples. Layout `i` is the board after `i` such cycles. Training draws layouts `0..63`
+(`GbSnakeProfile.TrainingLayouts`); checkpoint evaluation uses held-out layouts `64..83`
+(`GbSnakeProfile.EvaluationLayouts`). A tap released for fewer than 8 frames right after the wrap is dropped on SameBoy.
+
 ## Verified WRAM Address Map (`sameboy_libretro`)
 
 All offsets are relative to the start of Game Boy WRAM (`0xC000`, exposed via `RETRO_MEMORY_SYSTEM_RAM`):
@@ -31,5 +44,6 @@ All offsets are relative to the start of Game Boy WRAM (`0xC000`, exposed via `R
 | `0x00C4` | `0xC0C4` | `snakes[0].tail_x` | `uint8` | Snake tail tile X coordinate |
 | `0x00C5` | `0xC0C5` | `snakes[0].tail_y` | `uint8` | Snake tail tile Y coordinate |
 | `0x00C6..0x00C7` | `0xC0C6..0xC0C7` | `snakes[0].score` | `uint16` (LE) | Apples eaten (`0..65534`); underflows to `0xFFFF` (`65535`) on game over after `show_game_over()` |
+| `0x0144` | `0xC144` | `num_apples` | `uint8` | Apples on the board (`1..10`); `Select` on the map adds one, wrapping 10 -> 1 with a full board re-roll |
 | `0x0149` | `0xC149` | `update` | `uint8` | Frame counter (`0..7`); ticks every VBL and resets to `0` on `move_snake()` |
 | `0x014A` | `0xC14A` | `enable_move` | `uint8` | `0` while waiting for Start on map, `1` during active gameplay |

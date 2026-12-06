@@ -50,12 +50,23 @@ public sealed class GbSnakeDescriptor : IGameDescriptor
     public EnvironmentSpec Spec { get; }
 
     /// <summary>
-    /// Creates a new <see cref="GameBoyEnvironment"/> configured for Game Boy Snake.
+    /// Creates a new <see cref="GameBoyEnvironment"/> configured for Game Boy Snake that draws each episode from
+    /// <see cref="GbSnakeProfile.TrainingLayouts"/>. Validates the ROM image before initializing the emulator core.
+    /// </summary>
+    /// <param name="rng">Optional random number generator for start-layout selection and episode-start jitter.</param>
+    /// <returns>A ready-to-reset <see cref="GameBoyEnvironment"/> instance.</returns>
+    public IGameEnvironment CreateEnvironment(Random? rng = null) =>
+        CreateEnvironment(rng, GbSnakeProfile.TrainingLayouts);
+
+    /// <summary>
+    /// Creates a new <see cref="GameBoyEnvironment"/> configured for Game Boy Snake that draws each episode from
+    /// <paramref name="layouts"/> (for example, <see cref="GbSnakeProfile.EvaluationLayouts"/> for held-out evaluation).
     /// Validates the ROM image before initializing the emulator core.
     /// </summary>
-    /// <param name="rng">Optional random number generator for episode-start jitter.</param>
+    /// <param name="rng">Optional random number generator for start-layout selection and episode-start jitter.</param>
+    /// <param name="layouts">Start layouts the environment draws from on each reset.</param>
     /// <returns>A ready-to-reset <see cref="GameBoyEnvironment"/> instance.</returns>
-    public IGameEnvironment CreateEnvironment(Random? rng = null)
+    public IGameEnvironment CreateEnvironment(Random? rng, StartLayoutRange layouts)
     {
         var resolvedRomPath = ResolveDefaultRomPath(_romPath);
         var romBytes = LoadAndValidateRom(resolvedRomPath);
@@ -66,7 +77,7 @@ public sealed class GbSnakeDescriptor : IGameDescriptor
 
         try
         {
-            return new GameBoyEnvironment(core, _profile, romBytes, rng);
+            return new GameBoyEnvironment(core, _profile, romBytes, rng, layouts: layouts);
         }
         catch
         {

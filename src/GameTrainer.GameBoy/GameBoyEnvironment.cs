@@ -6,7 +6,7 @@ namespace GameTrainer.GameBoy;
 /// <summary>
 /// Reusable <see cref="IGameEnvironment"/> adapter that drives an <see cref="IGameBoyCore"/>
 /// using a data-only <see cref="GameBoyGameProfile"/>, handling boot-to-gameplay save-state capture,
-/// fast save-state resets with RNG jitter, frame-skip stepping, WRAM delta rewards, and visual frame stacking.
+/// fast save-state resets drawn from a range of start layouts with optional frame jitter, frame-skip stepping, WRAM delta rewards, and visual frame stacking.
 /// </summary>
 public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
 {
@@ -17,7 +17,9 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
     private readonly FramePreprocessor _preprocessor;
     private readonly byte[] _rawRgb24Frame = new byte[IGameBoyCore.ScreenWidth * IGameBoyCore.ScreenHeight * 3];
 
-    private byte[]? _gameplayStartState;
+    private readonly StartLayoutRange _layouts;
+
+    private byte[][]? _gameplayStartStates;
     private GameBoyRamState? _currentRamState;
     private VisualFrame? _currentVisual;
     private int _lastScore;
@@ -35,12 +37,15 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
     /// <param name="romBytes">Raw Game Boy ROM bytes to load into <paramref name="core"/> on first reset.</param>
     /// <param name="rng">Optional random number generator for post-reset jitter frames.</param>
     /// <param name="stackSize">Number of consecutive grayscale frames stacked along the channel dimension (default 4).</param>
+    /// <param name="layouts">Start layouts to draw from on each reset (default <see cref="StartLayoutRange.Single"/>);
+    /// ranges beyond layout <c>0</c> require a profile <see cref="GameBoyGameProfile.LayoutAdvanceSequence"/>.</param>
     public GameBoyEnvironment(
         IGameBoyCore core,
         GameBoyGameProfile profile,
         byte[] romBytes,
         Random? rng = null,
-        int stackSize = 4)
+        int stackSize = 4,
+        StartLayoutRange? layouts = null)
     {
         ArgumentNullException.ThrowIfNull(core);
         ArgumentNullException.ThrowIfNull(profile);
@@ -95,11 +100,29 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
             throw new ArgumentOutOfRangeException(nameof(profile), profile.StarvationLimit, "StarvationLimit must be positive.");
         }
 
+        var layoutRange = layouts ?? StartLayoutRange.Single;
+        if (layoutRange.First < 0 || layoutRange.Count <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(layouts),
+                layoutRange,
+                "Start layout range must have First >= 0 and Count > 0.");
+        }
+
+        if (!profile.SupportsMultipleLayouts && layoutRange != StartLayoutRange.Single)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(layouts),
+                layoutRange,
+                $"Profile '{profile.Id}' defines no LayoutAdvanceSequence, so only the single start layout 0 is available.");
+        }
+
         _core = core;
         _profile = profile;
+        _layouts = layoutRange;
         _romBytes = (byte[])romBytes.Clone();
         _rng = rng ?? new Random();
-        _preprocessor = new FramePreprocessor(stackSize);
+        _preprocessor = new FramePreprocessor(stackSize, pixelIntensity: profile.PixelIntensity);
         Spec = profile.BuildSpec(stackSize, _preprocessor.TargetWidth, _preprocessor.TargetHeight);
     }
 
@@ -112,6 +135,9 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
     /// <summary>Gets the latest score read from WRAM during the current episode.</summary>
     public int LastScore => _lastScore;
 
+    /// <summary>Gets the absolute start-layout index restored by the most recent <see cref="Reset"/>.</summary>
+    public int CurrentStartLayout { get; private set; }
+
     /// <summary>
     /// Resets the environment to the start of gameplay. On the first call, loads the ROM, executes
     /// the profile's boot sequence, and snapshots the gameplay-start save state; on every call, restores
@@ -121,28 +147,11 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (_gameplayStartState is null)
-        {
-            ErrorDiagnostic.Run(
-                ErrorCodes.GbRomInvalid,
-                () => _core.LoadRom(_romBytes),
-                ("profileId", _profile.Id),
-                ("romLength", _romBytes.Length));
+        _gameplayStartStates ??= BuildGameplayStartStates();
 
-            foreach (var bootStep in _profile.BootSequence)
-            {
-                _core.SetButtons(bootStep.Buttons);
-                for (var f = 0; f < bootStep.Frames; f++)
-                {
-                    _core.StepFrame();
-                }
-            }
-
-            _core.SetButtons(GameBoyButtons.None);
-            _gameplayStartState = CaptureStartSaveState();
-        }
-
-        RestoreStartSaveState(_gameplayStartState);
+        var layoutOffset = _layouts.Count > 1 ? _rng.Next(_layouts.Count) : 0;
+        CurrentStartLayout = _layouts.First + layoutOffset;
+        RestoreStartSaveState(_gameplayStartStates[layoutOffset]);
 
         var jitterFrames = _profile.MaxJitterFrames > 0
             ? _rng.Next(0, _profile.MaxJitterFrames + 1)
@@ -281,6 +290,62 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
 
         _disposed = true;
         _core.Dispose();
+    }
+
+    private byte[][] BuildGameplayStartStates()
+    {
+        ErrorDiagnostic.Run(
+            ErrorCodes.GbRomInvalid,
+            () => _core.LoadRom(_romBytes),
+            ("profileId", _profile.Id),
+            ("romLength", _romBytes.Length));
+
+        RunInputSequence(_profile.BootSequence);
+
+        var lastLayout = _layouts.First + _layouts.Count - 1;
+        var states = new byte[_layouts.Count][];
+        for (var layout = 0; layout <= lastLayout; layout++)
+        {
+            if (layout > 0)
+            {
+                RunInputSequence(_profile.LayoutAdvanceSequence!);
+            }
+
+            if (layout < _layouts.First)
+            {
+                continue;
+            }
+
+            if (_profile.GameplayStartSequence is not { Count: > 0 } startSequence)
+            {
+                states[layout - _layouts.First] = CaptureStartSaveState();
+                continue;
+            }
+
+            var preGameplayState = layout < lastLayout ? CaptureStartSaveState() : null;
+            RunInputSequence(startSequence);
+            states[layout - _layouts.First] = CaptureStartSaveState();
+            if (preGameplayState is not null)
+            {
+                RestoreStartSaveState(preGameplayState);
+            }
+        }
+
+        return states;
+    }
+
+    private void RunInputSequence(IReadOnlyList<BootStep> steps)
+    {
+        foreach (var step in steps)
+        {
+            _core.SetButtons(step.Buttons);
+            for (var f = 0; f < step.Frames; f++)
+            {
+                _core.StepFrame();
+            }
+        }
+
+        _core.SetButtons(GameBoyButtons.None);
     }
 
     private byte[] CaptureStartSaveState()

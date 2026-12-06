@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GameTrainer.Brain;
@@ -66,6 +67,12 @@ public class V11SnakeCommandTests
             Assert.Equal(3.0f, root.GetProperty("minRandomMultiplier").GetSingle());
             Assert.Equal(2.0f, root.GetProperty("aggregateMeanApples").GetSingle(), precision: 3);
             Assert.Equal(2.0f, root.GetProperty("randomMeanApples").GetSingle(), precision: 3);
+            var trainingLayouts = root.GetProperty("trainingLayouts");
+            Assert.Equal(GbSnakeProfile.TrainingLayouts.First, trainingLayouts.GetProperty("first").GetInt32());
+            Assert.Equal(GbSnakeProfile.TrainingLayouts.Count, trainingLayouts.GetProperty("count").GetInt32());
+            var evaluationLayouts = root.GetProperty("evaluationLayouts");
+            Assert.Equal(GbSnakeProfile.EvaluationLayouts.First, evaluationLayouts.GetProperty("first").GetInt32());
+            Assert.Equal(GbSnakeProfile.EvaluationLayouts.Count, evaluationLayouts.GetProperty("count").GetInt32());
 
             var runs = root.GetProperty("runs").EnumerateArray().ToArray();
             Assert.Equal(5, runs.Length);
@@ -94,6 +101,11 @@ public class V11SnakeCommandTests
             foreach (var episode in replay.RootElement.EnumerateArray())
             {
                 Assert.Equal(1, episode.GetProperty("seed").GetInt32());
+                // Saved checkpoints are scored on held-out layouts, never on the layouts they trained on.
+                Assert.InRange(
+                    episode.GetProperty("startLayout").GetInt32(),
+                    GbSnakeProfile.EvaluationLayouts.First,
+                    GbSnakeProfile.EvaluationLayouts.First + GbSnakeProfile.EvaluationLayouts.Count - 1);
                 Assert.Equal(2, episode.GetProperty("apples").GetInt32());
                 Assert.True(episode.GetProperty("died").GetBoolean());
                 var frames = episode.GetProperty("frames").EnumerateArray().ToArray();
@@ -187,19 +199,37 @@ public class V11SnakeCommandTests
     /// </summary>
     private static IGameBoyCore CreateDeterministicSnakeFakeCore()
     {
-        const int bootFrames = 348; // 300 + 10 + 30 + 6 + 2 from GbSnakeProfile.Create()
+        // Scratch WRAM (beyond every Snake offset) so each layout's save state carries its own gameplay anchor.
+        const int mapFlagOffset = 0x1F00;
+        const int gameplayAnchorOffset = 0x1F04;
         var core = new FakeGameBoyCore();
         core.FillFramebuffer(224, 248, 208);
 
         core.OnStepFrame = c =>
         {
-            var gameplayFrames = c.FrameCount - bootFrames;
-            if (gameplayFrames <= 0)
+            if (c.CurrentButtons == GameBoyButtons.Select)
+            {
+                // Select only works on the map, so it marks that the title screen is behind us.
+                c.Wram[mapFlagOffset] = 1;
+                return;
+            }
+
+            if (c.CurrentButtons == GameBoyButtons.Start)
+            {
+                // The map's Start press (not the title's) begins gameplay after the profile's 2-frame release.
+                if (c.Wram[mapFlagOffset] == 1)
+                    BinaryPrimitives.WriteInt32LittleEndian(c.Wram.AsSpan(gameplayAnchorOffset, 4), c.FrameCount + 2);
+                return;
+            }
+
+            var anchor = BinaryPrimitives.ReadInt32LittleEndian(c.Wram.AsSpan(gameplayAnchorOffset, 4));
+            var gameplayFrames = c.FrameCount - anchor;
+            if (anchor == 0 || gameplayFrames <= 0)
             {
                 return;
             }
 
-            // Each RL step is FrameSkip=8 frames; jitter adds 0..4 frames before gameplay.
+            // Each RL step is FrameSkip=8 frames.
             if (gameplayFrames >= 24)
             {
                 // Game-over sentinel 0xFFFF (GbSnakeProfile.ReadWramState returns Score=0, IsGameOver=true)

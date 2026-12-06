@@ -46,6 +46,43 @@ public sealed class FramePreprocessorTests
     }
 
     [Fact]
+    public void DownsampleRgb24ToGrayscale_UsesCustomPixelIntensity_WhenProvided()
+    {
+        var rgb = CreateSolidRgb24(IGameBoyCore.ScreenWidth, IGameBoyCore.ScreenHeight, 255, 255, 255);
+        // Paint the left 4x4 block red; the custom mapping lights up only pure red.
+        for (var y = 0; y < 4; y++)
+        for (var x = 0; x < 4; x++)
+        {
+            var i = (y * IGameBoyCore.ScreenWidth + x) * 3;
+            rgb[i] = 231;
+            rgb[i + 1] = 82;
+            rgb[i + 2] = 0;
+        }
+
+        static float RedOnly(byte r, byte g, byte b) => r > 150 && g < 120 ? 1f : 0f;
+
+        var mapped = FramePreprocessor.DownsampleRgb24ToGrayscale(
+            rgb, IGameBoyCore.ScreenWidth, IGameBoyCore.ScreenHeight, 40, 36, RedOnly);
+        var luminance = FramePreprocessor.DownsampleRgb24ToGrayscale(
+            rgb, IGameBoyCore.ScreenWidth, IGameBoyCore.ScreenHeight, 40, 36);
+
+        Assert.Equal(1f, mapped[0], precision: 5);
+        Assert.Equal(0f, mapped[1], precision: 5);
+        Assert.Equal(1f, luminance[1], precision: 5);
+        Assert.InRange(luminance[0], 0.40f, 0.50f);
+    }
+
+    [Fact]
+    public void FramePreprocessor_AppliesConfiguredPixelIntensity_OnResetAndPush()
+    {
+        var preprocessor = new FramePreprocessor(stackSize: 2, pixelIntensity: (_, _, _) => 0.25f);
+        var white = CreateSolidRgb24(IGameBoyCore.ScreenWidth, IGameBoyCore.ScreenHeight, 255, 255, 255);
+
+        Assert.All(preprocessor.Reset(white).Pixels, v => Assert.Equal(0.25f, v, precision: 5));
+        Assert.All(preprocessor.Push(white).Pixels, v => Assert.Equal(0.25f, v, precision: 5));
+    }
+
+    [Fact]
     public void FramePreprocessor_ResetFillsStack_AndPushShiftsOldestFrameOut()
     {
         var preprocessor = new FramePreprocessor(stackSize: 4, targetWidth: 40, targetHeight: 36);

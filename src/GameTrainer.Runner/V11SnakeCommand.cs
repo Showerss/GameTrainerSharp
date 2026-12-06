@@ -19,7 +19,7 @@ namespace GameTrainer.Runner;
 public static class V11SnakeCommand
 {
     private const int SeedCount = 5;
-    private const int DefaultTrainingEpisodes = 1500;
+    private const int DefaultTrainingEpisodes = 2000;
     private const int DefaultEvaluationEpisodes = 20;
     private const int ReplayEpisodeCount = 3;
     private const float TargetMeanApples = 3.0f;
@@ -76,6 +76,8 @@ public static class V11SnakeCommand
         int CpuThreads,
         string Runtime,
         TrainingConfig Config,
+        StartLayoutRange TrainingLayouts,
+        StartLayoutRange EvaluationLayouts,
         IReadOnlyList<SeedResult> Runs,
         string? Failure = null);
 
@@ -91,6 +93,7 @@ public static class V11SnakeCommand
         int Seed,
         int EvaluationSeed,
         int Episode,
+        int StartLayout,
         string CheckpointPath,
         int Apples,
         bool Died,
@@ -148,13 +151,15 @@ public static class V11SnakeCommand
         var playbackPath = Path.Combine(benchmarkDirectory, "playback.html");
         var config = new TrainingConfig(
             TotalEpisodes: options.Episodes,
-            BatchEpisodes: 10,
-            UpdateEpochs: 4,
-            LearningRate: 3e-4f,
+            BatchEpisodes: 16,
+            UpdateEpochs: 6,
+            LearningRate: 1e-3f,
             Gamma: 0.99f,
+            EntropyCoeff: 0.01f,
             GaeLambda: 0.95f,
             MinibatchSize: 64,
-            MaxGradNorm: 0.5f);
+            MaxGradNorm: 0.5f,
+            FinalEvaluationEpisodes: 0);
 
         var results = new List<SeedResult>();
         var replay = new List<ReplayEpisode>();
@@ -172,6 +177,8 @@ public static class V11SnakeCommand
             1,
             System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
             config,
+            GbSnakeProfile.TrainingLayouts,
+            GbSnakeProfile.EvaluationLayouts,
             []);
         WriteReport(reportPath, report);
 
@@ -183,6 +190,7 @@ public static class V11SnakeCommand
             store.RegisterGame(descriptor);
             output.WriteLine($"=== v1.1: Visual / Scratch / {descriptor.DisplayName} ===");
             output.WriteLine($"Five seeds, {config.TotalEpisodes} training episodes each; target >= {TargetMeanApples:0.0} mean apples and > {MinRandomMultiplier:0.#}x random.");
+            output.WriteLine($"Training layouts {FormatLayouts(GbSnakeProfile.TrainingLayouts)}; held-out evaluation layouts {FormatLayouts(GbSnakeProfile.EvaluationLayouts)}.");
             output.WriteLine($"Evidence: {benchmarkDirectory}");
 
             for (var seed = 1; seed <= SeedCount; seed++)
@@ -391,7 +399,10 @@ public static class V11SnakeCommand
         List<ReplayEpisode>? replay,
         int trainingSeed = 0)
     {
-        using var environment = (GameBoyEnvironment)descriptor.CreateEnvironment(new Random(evaluationSeed));
+        // Checkpoints and the random baseline are scored on held-out start layouts the policy never trained on.
+        using var environment = (GameBoyEnvironment)descriptor.CreateEnvironment(
+            new Random(evaluationSeed),
+            GbSnakeProfile.EvaluationLayouts);
         var actionRng = new Random(actionSeed);
 
         var totalReward = 0f;
@@ -443,6 +454,7 @@ public static class V11SnakeCommand
                     trainingSeed,
                     evaluationSeed,
                     episode + 1,
+                    environment.CurrentStartLayout,
                     checkpointPath,
                     peakApples,
                     outcome.Terminated,
@@ -510,6 +522,9 @@ public static class V11SnakeCommand
         return output.ToArray();
     }
 
+    private static string FormatLayouts(StartLayoutRange layouts) =>
+        $"{layouts.First}..{layouts.First + layouts.Count - 1}";
+
     private static void WriteReport(string path, Report report) =>
         WriteArtifact(path, JsonSerializer.Serialize(report, JsonOptions));
 
@@ -542,7 +557,7 @@ public static class V11SnakeCommand
             <body>
               <h1>GameTrainerSharp {{title}} — Game Boy Snake</h1>
               <p>Saved visual policy, trained from pixels in SameBoy (160x144 native LCD frames).</p>
-              <p>These are the first {{episodes.Count}} evaluation episodes from Seed 1, selected before outcomes were known.</p>
+              <p>These are the first {{episodes.Count}} evaluation episodes from Seed 1, selected before outcomes were known, on held-out apple layouts never seen in training.</p>
               <select id="episode" aria-label="Episode"></select><br>
               <canvas id="board" width="160" height="144" aria-label="Recorded Game Boy Snake frame"></canvas><br>
               <button id="play">Play</button><button id="restart">Replay</button>
@@ -558,7 +573,7 @@ public static class V11SnakeCommand
                   const option = document.createElement('option');
                   option.value = index;
                   const endTag = episode.died ? 'Died' : (episode.truncated ? 'Truncated' : 'Done');
-                  option.textContent = `Episode ${episode.episode}: ${episode.apples} apple(s) - ${endTag}`;
+                  option.textContent = `Episode ${episode.episode} (layout ${episode.startLayout}): ${episode.apples} apple(s) - ${endTag}`;
                   selector.appendChild(option);
                 });
                 function stop() { clearTimeout(timer); timer = null; play.textContent = 'Play'; }

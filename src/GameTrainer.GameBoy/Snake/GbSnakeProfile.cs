@@ -39,6 +39,21 @@ public static class GbSnakeProfile
     /// <summary>WRAM offset (<c>0xC14A</c>) of <c>enable_move</c> (<c>0</c> waiting for Start, <c>1</c> active).</summary>
     public const int EnableMoveOffset = 0x014A;
 
+    /// <summary>WRAM offset (<c>0xC144</c>) of <c>num_apples</c> (apples on the board, <c>1..10</c>; Select on the map adds one).</summary>
+    public const int NumApplesOffset = 0x0144;
+
+    /// <summary>
+    /// Start layouts used for training. The ROM seeds its apple RNG once at power-on, so every save-state reset
+    /// would otherwise replay one identical board; each layout is a fresh 10-apple board reached by cycling Select.
+    /// </summary>
+    public static StartLayoutRange TrainingLayouts { get; } = new(First: 0, Count: 64);
+
+    /// <summary>Held-out start layouts (disjoint from <see cref="TrainingLayouts"/>) used for checkpoint evaluation.</summary>
+    public static StartLayoutRange EvaluationLayouts { get; } = new(First: 64, Count: 20);
+
+    /// <summary>Apples kept on the board by the boot and layout sequences (the ROM's single-player maximum).</summary>
+    private const int BoardApples = 10;
+
     /// <summary>
     /// Sentinel value (<c>0xFFFF</c>) written to <c>snakes[0].score</c> when <c>show_game_over()</c>
     /// finishes decrementing the score after a collision.
@@ -67,21 +82,62 @@ public static class GbSnakeProfile
             ActionNames: ["Up", "Down", "Left", "Right"],
             FrameSkip: 8,
             ActionHoldFrames: 4,
-            MaxJitterFrames: 4,
-            MaxSteps: 500,
-            StarvationLimit: 150,
-            AppleReward: 1.0f,
+            MaxJitterFrames: 0,
+            MaxSteps: 250,
+            StarvationLimit: 45,
+            AppleReward: 3.0f,
             DeathPenalty: -1.0f,
-            StepPenalty: -0.005f,
+            StepPenalty: -0.003f,
             BootSequence:
             [
                 new BootStep(GameBoyButtons.None, 300),
                 new BootStep(GameBoyButtons.Start, 10),
                 new BootStep(GameBoyButtons.None, 30),
+                .. PressSelect(BoardApples - 1)
+            ],
+            ReadState: ReadWramState,
+            GameplayStartSequence:
+            [
                 new BootStep(GameBoyButtons.Start, 6),
                 new BootStep(GameBoyButtons.None, 2)
             ],
-            ReadState: ReadWramState);
+            // The tenth press wraps 10 -> 1 apple and redraws the map (re-rolling every apple from the RNG);
+            // the other nine restore the board to 10 apples.
+            LayoutAdvanceSequence: PressSelect(BoardApples),
+            PixelIntensity: PaletteIntensity);
+
+    /// <summary>
+    /// Builds <paramref name="presses"/> Select taps on the Snake map. Each tap is held 2 frames and released for
+    /// 8 frames; shorter releases drop the tap that follows a full-map redraw on SameBoy.
+    /// </summary>
+    private static BootStep[] PressSelect(int presses) =>
+        [.. Enumerable.Range(0, presses).SelectMany(_ => new[]
+        {
+            new BootStep(GameBoyButtons.Select, 2),
+            new BootStep(GameBoyButtons.None, 8)
+        })];
+
+    /// <summary>
+    /// Pure per-pixel colour-class intensity for Snake frames. Under Rec.601 luminance the red apples, yellow brick
+    /// walls, and green snake all land near 0.5 and blur together after 4x4 downsampling; this mapping keeps them apart
+    /// by hue: white background 0, dark outlines 0.15, walls 0.35, snake 0.65, apples 1.
+    /// </summary>
+    /// <param name="r">Red channel.</param>
+    /// <param name="g">Green channel.</param>
+    /// <param name="b">Blue channel.</param>
+    /// <returns>Intensity in <c>[0, 1]</c>.</returns>
+    public static float PaletteIntensity(byte r, byte g, byte b)
+    {
+        if (r > 200 && g > 200 && b > 200)
+            return 0f; // background
+        if (r + g + b < 120)
+            return 0.15f; // tile outlines
+        if (r > 150 && g < 120)
+            return 1f; // apple red
+        if (g > r)
+            return 0.65f; // snake green
+        return 0.35f; // yellow/orange brick walls
+    }
 
     /// <summary>
     /// Pure function that decodes the current Snake score and game-over state from a Game Boy WRAM slice.

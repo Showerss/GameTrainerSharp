@@ -11,6 +11,7 @@ public sealed class FramePreprocessor
 {
     private readonly float[][] _stack;
     private readonly int _planeSize;
+    private readonly Func<byte, byte, byte, float>? _pixelIntensity;
 
     /// <summary>Gets the number of consecutive grayscale frames stacked along the channel dimension.</summary>
     public int StackSize { get; }
@@ -27,7 +28,12 @@ public sealed class FramePreprocessor
     /// <param name="stackSize">Number of grayscale frames stacked as channels (default 4).</param>
     /// <param name="targetWidth">Target frame width dividing <see cref="IGameBoyCore.ScreenWidth"/> (default 40).</param>
     /// <param name="targetHeight">Target frame height dividing <see cref="IGameBoyCore.ScreenHeight"/> (default 36).</param>
-    public FramePreprocessor(int stackSize = 4, int targetWidth = 40, int targetHeight = 36)
+    /// <param name="pixelIntensity">Optional per-pixel RGB to <c>[0, 1]</c> intensity mapping; <see langword="null"/> uses Rec.601 luminance.</param>
+    public FramePreprocessor(
+        int stackSize = 4,
+        int targetWidth = 40,
+        int targetHeight = 36,
+        Func<byte, byte, byte, float>? pixelIntensity = null)
     {
         if (stackSize <= 0)
         {
@@ -67,6 +73,7 @@ public sealed class FramePreprocessor
         }
 
         StackSize = stackSize;
+        _pixelIntensity = pixelIntensity;
         TargetWidth = targetWidth;
         TargetHeight = targetHeight;
         _planeSize = targetWidth * targetHeight;
@@ -90,7 +97,8 @@ public sealed class FramePreprocessor
             IGameBoyCore.ScreenWidth,
             IGameBoyCore.ScreenHeight,
             TargetWidth,
-            TargetHeight);
+            TargetHeight,
+            _pixelIntensity);
 
         for (var i = 0; i < StackSize; i++)
         {
@@ -113,7 +121,8 @@ public sealed class FramePreprocessor
             IGameBoyCore.ScreenWidth,
             IGameBoyCore.ScreenHeight,
             TargetWidth,
-            TargetHeight);
+            TargetHeight,
+            _pixelIntensity);
 
         for (var i = 0; i < StackSize - 1; i++)
         {
@@ -126,20 +135,23 @@ public sealed class FramePreprocessor
 
     /// <summary>
     /// Downsamples an RGB24 image into a normalized [0, 1] grayscale array using Rec.601 luminance
-    /// and box-averaging over each <c>(srcWidth / dstWidth) x (srcHeight / dstHeight)</c> block.
+    /// (or <paramref name="pixelIntensity"/>) and box-averaging over each
+    /// <c>(srcWidth / dstWidth) x (srcHeight / dstHeight)</c> block.
     /// </summary>
     /// <param name="rgb24">Packed RGB24 pixel bytes in row-major order.</param>
     /// <param name="srcWidth">Source image width in pixels.</param>
     /// <param name="srcHeight">Source image height in pixels.</param>
     /// <param name="dstWidth">Destination image width in pixels (must divide <paramref name="srcWidth"/>).</param>
     /// <param name="dstHeight">Destination image height in pixels (must divide <paramref name="srcHeight"/>).</param>
+    /// <param name="pixelIntensity">Optional per-pixel RGB to <c>[0, 1]</c> intensity mapping; <see langword="null"/> uses Rec.601 luminance.</param>
     /// <returns>Row-major normalized grayscale pixels in <c>[0, 1]</c> of length <c>dstWidth * dstHeight</c>.</returns>
     public static float[] DownsampleRgb24ToGrayscale(
         ReadOnlySpan<byte> rgb24,
         int srcWidth,
         int srcHeight,
         int dstWidth,
-        int dstHeight)
+        int dstHeight,
+        Func<byte, byte, byte, float>? pixelIntensity = null)
     {
         if (srcWidth <= 0)
         {
@@ -202,7 +214,8 @@ public sealed class FramePreprocessor
 
         var blockW = srcWidth / dstWidth;
         var blockH = srcHeight / dstHeight;
-        var invNorm = 1f / (blockW * blockH * 255f);
+        // Custom intensities are already in [0, 1]; luminance sums are in [0, 255].
+        var invNorm = pixelIntensity is null ? 1f / (blockW * blockH * 255f) : 1f / (blockW * blockH);
         var result = new float[dstWidth * dstHeight];
 
         for (var dy = 0; dy < dstHeight; dy++)
@@ -224,7 +237,9 @@ public sealed class FramePreprocessor
                         var r = rgb24[pixelOffset];
                         var g = rgb24[pixelOffset + 1];
                         var b = rgb24[pixelOffset + 2];
-                        sum += 0.299f * r + 0.587f * g + 0.114f * b;
+                        sum += pixelIntensity is null
+                            ? 0.299f * r + 0.587f * g + 0.114f * b
+                            : pixelIntensity(r, g, b);
                     }
                 }
 

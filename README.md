@@ -159,8 +159,6 @@ copy/JSON/ZIP behavior only, not native application execution.
   3. `CoachAndCopyHead`: Direct `DecisionHead` weight transplantation from parent to child + decaying coaching
 - **Observatory Dashboard (`GameTrainer.Gui`)** — Cross-platform Avalonia UI desktop dashboard (Windows 2000 classic aesthetic) reading from the local `artifacts/` catalog store (`catalog.json`, `metrics.jsonl`, `training.log`, `model.pt`).
 
-See [docs/design-plan.md](docs/design-plan.md) for the full architectural blueprint.
-
 ## Layout
 
 ```text

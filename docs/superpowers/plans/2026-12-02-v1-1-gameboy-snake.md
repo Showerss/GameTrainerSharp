@@ -494,8 +494,6 @@ git commit -m "tune: qualify 5-seed pixel-only Game Boy Snake v1.1 run`n`nCo-aut
 **Files:**
 - Create: `docs/diagrams/v1.1-gameboy-snake.html` (standalone dark-theme 3Blue1Brown-styled SVG UML class diagram + step-by-step sequence diagram with legend: **New in v1.1** in bright teal `#83c167`, **Updated in v1.1** in gold `#f0ac5f`, **Unchanged from v1.0** in 3B1B blue `#58c4dd`, on `#0f172a` deep navy canvas)
 - Modify: `README.md` (add v1.1 Game Boy Snake quick-start, SameBoy setup command, recorded v1.1 results, and link to `docs/diagrams/v1.1-gameboy-snake.html`)
-- Modify: `docs/walkthrough.md` (add v1.1 section linking to the 3Blue1Brown visual diagrams)
-- Modify: `docs/TURNOVER.md` (update current state for v1.1 and next step)
 
 - [ ] **Step 1: Create `docs/diagrams/v1.1-gameboy-snake.html`**
 
@@ -503,7 +501,7 @@ git commit -m "tune: qualify 5-seed pixel-only Game Boy Snake v1.1 run`n`nCo-aut
   1. **UML Class & Project Diagram (v1.0 -> v1.1 Diff View):** Shows `GameTrainer.Core`, `GameTrainer.GameBoy` (`IGameBoyCore`, `LibretroGameBoyCore`, `FramePreprocessor`, `GameBoyGameProfile`, `GameBoyEnvironment`, `GbSnakeDescriptor`), `GameTrainer.Brain`, `GameTrainer.Runner`, and `GameTrainer.Gui` with color-coded New / Updated / Unchanged badges and plain-English 1-line captions.
   2. **Sequence Diagram (One Snake Training Step & Save-State Reset):** Shows `Runner -> Trainer -> GameBoyEnvironment -> LibretroGameBoyCore (SameBoy) -> FramePreprocessor -> ModularPolicy -> CatalogStore -> GUI`.
 
-- [ ] **Step 2: Update `README.md`, `docs/walkthrough.md`, and `docs/TURNOVER.md`**
+- [ ] **Step 2: Update `README.md`**
 
 - Document the recorded v1.1 Snake benchmark result, `scripts/setup-gameboy.ps1`, `v1.1` CLI command, and link directly to `docs/diagrams/v1.1-gameboy-snake.html`.
 
@@ -513,6 +511,6 @@ Run: `dotnet test --verbosity minimal`
 Expected: PASS.
 
 ```powershell
-git add docs/diagrams/v1.1-gameboy-snake.html README.md docs/walkthrough.md docs/TURNOVER.md
+git add docs/diagrams/v1.1-gameboy-snake.html README.md
 git commit -m "docs: add 3Blue1Brown-style v1.1 UML/sequence diagrams and update docs`n`nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
 ```

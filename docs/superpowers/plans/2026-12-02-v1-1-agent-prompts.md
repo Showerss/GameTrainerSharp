@@ -211,7 +211,7 @@ Read your task brief first: <workspace>/task-8-brief.md
 It is your requirements, with the exact values, types, and test assertions to use verbatim.
 
 ## Context
-Tasks 1–7 delivered and qualified v1.1 Game Boy Snake. Task 8 creates the standalone dark-theme 3Blue1Brown-styled visual guide at `docs/diagrams/v1.1-gameboy-snake.html` (offline SVG UML class diagram + step-by-step sequence diagram with color-coded New / Updated / Unchanged legend on `#0f172a` navy canvas with `#58c4dd` blue, `#83c167` teal/green, `#f0ac5f` gold and plain-English captions) and updates `README.md`, `docs/walkthrough.md`, and `docs/TURNOVER.md` with the recorded v1.1 results and links.
+Tasks 1–7 delivered and qualified v1.1 Game Boy Snake. Task 8 creates the standalone dark-theme 3Blue1Brown-styled visual guide at `docs/diagrams/v1.1-gameboy-snake.html` (offline SVG UML class diagram + step-by-step sequence diagram with color-coded New / Updated / Unchanged legend on `#0f172a` navy canvas with `#58c4dd` blue, `#83c167` teal/green, `#f0ac5f` gold and plain-English captions) and updates `README.md` with the recorded v1.1 results and links.
 
 ## Rules
 - Follow the Shared Implementer Rules (no subagents, run `dotnet test --verbosity minimal` before committing).

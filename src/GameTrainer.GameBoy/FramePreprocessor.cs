@@ -96,13 +96,7 @@ public sealed class FramePreprocessor
     /// <returns>A CHW <see cref="VisualFrame"/> of shape <c>(StackSize, TargetHeight, TargetWidth)</c>.</returns>
     public VisualFrame Reset(ReadOnlySpan<byte> rgb24Frame)
     {
-        var gray = DownsampleRgb24ToGrayscale(
-            rgb24Frame,
-            IGameBoyCore.ScreenWidth,
-            IGameBoyCore.ScreenHeight,
-            TargetWidth,
-            TargetHeight,
-            _pixelIntensity);
+        var gray = DownsampleScreen(rgb24Frame);
 
         for (var i = 0; i < StackSize; i++)
         {
@@ -120,13 +114,7 @@ public sealed class FramePreprocessor
     /// <returns>A CHW <see cref="VisualFrame"/> of shape <c>(StackSize, TargetHeight, TargetWidth)</c>.</returns>
     public VisualFrame Push(ReadOnlySpan<byte> rgb24Frame)
     {
-        var gray = DownsampleRgb24ToGrayscale(
-            rgb24Frame,
-            IGameBoyCore.ScreenWidth,
-            IGameBoyCore.ScreenHeight,
-            TargetWidth,
-            TargetHeight,
-            _pixelIntensity);
+        var gray = DownsampleScreen(rgb24Frame);
 
         for (var i = 0; i < StackSize - 1; i++)
         {
@@ -136,6 +124,15 @@ public sealed class FramePreprocessor
         _stack[StackSize - 1] = gray;
         return BuildVisualFrame();
     }
+
+    private float[] DownsampleScreen(ReadOnlySpan<byte> rgb24Frame) =>
+        DownsampleRgb24ToGrayscale(
+            rgb24Frame,
+            IGameBoyCore.ScreenWidth,
+            IGameBoyCore.ScreenHeight,
+            TargetWidth,
+            TargetHeight,
+            _pixelIntensity);
 
     /// <summary>
     /// Downsamples an RGB24 image into a normalized [0, 1] grayscale array using Rec.601 luminance

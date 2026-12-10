@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.Net;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using GameTrainer.Brain;
 using GameTrainer.Core;
 using GameTrainer.Core.Catalog;
@@ -17,11 +14,45 @@ public static class V1Command
     private const int SeedCount = 5;
     private const int EvaluationEpisodes = 240;
     private const float TargetGoalRate = 0.95f;
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    private static readonly HashSet<string> AllowedFlags = new(StringComparer.OrdinalIgnoreCase)
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
+        "--version",
+        "--episodes",
+        "--catalog"
     };
+
+    private static readonly BenchmarkRunner.PlaybackTemplate PlaybackTemplate = new(
+        TitleSuffix: " playback",
+        HeadingSuffix: "",
+        DescriptionHtml: """
+            <p>Saved visual policy, trained from scratch. Red = agent; green = goal; yellow = both.</p>
+              <p>These are the first three evaluation episodes, selected before outcomes were known.</p>
+            """,
+        CanvasWidth: 20,
+        CanvasHeight: 20,
+        CanvasDisplayWidth: 360,
+        CanvasBackground: "#000",
+        CanvasAriaLabel: "Recorded GridWorld frame",
+        FrameDelayMs: 200,
+        OptionLabelJs: """
+            option.textContent = `Episode ${episode.episode}: (${episode.startRow},${episode.startCol}) - `
+                    + `${episode.won ? 'Goal' : 'Truncated'}`;
+            """,
+        DecodePixelsJs: """
+            const rgb = atob(frame.rgb);
+                  for (let pixel = 0; pixel < 400; pixel++) {
+                    for (let channel = 0; channel < 3; channel++)
+                      image.data[pixel*4+channel] = rgb.charCodeAt(pixel*3+channel);
+                    image.data[pixel*4+3] = 255;
+                  }
+            """,
+        StatusLineJs: """
+            const outcome = frameIndex === episode.frames.length - 1
+                    ? (episode.won ? ' - GOAL' : ' - TRUNCATED')
+                    : '';
+                  document.getElementById('status').textContent =
+                    `Step ${frame.step}: ${frame.actionName}; reward ${frame.reward}${outcome}`;
+            """);
 
     private sealed record Options(string Version, int Episodes, string CatalogDirectory);
     private sealed record StartResult(int Row, int Col, int Episodes, int Wins);
@@ -45,29 +76,11 @@ public static class V1Command
     {
         var options = ParseOptions(args);
         var descriptor = new GridWorldRandomDescriptor();
-        var benchmarkDirectory = Path.Combine(options.CatalogDirectory, "benchmarks", options.Version);
-        RequireAbsent(benchmarkDirectory);
-        for (var seed = 1; seed <= SeedCount; seed++)
-            RequireAbsent(Path.Combine(
-                options.CatalogDirectory, "runs", descriptor.Id, $"{options.Version}-seed-{seed}"));
-
-        var store = new CatalogStore(options.CatalogDirectory);
-        var existing = store.GetGame(descriptor.Id);
-        for (var seed = 1; seed <= SeedCount; seed++)
-        {
-            if (existing?.Versions.Any(version =>
-                    string.Equals(
-                        version.Version, $"{options.Version}-seed-{seed}", StringComparison.OrdinalIgnoreCase)) == true)
-                throw AlreadyExists($"{options.Version}-seed-{seed}");
-        }
-
-        ErrorDiagnostic.Run(ErrorCodes.BenchmarkWriteFailed,
-            () => Directory.CreateDirectory(benchmarkDirectory), ("path", benchmarkDirectory));
-        using var reservation = ErrorDiagnostic.Run(ErrorCodes.BenchmarkWriteFailed,
-            () => new FileStream(Path.Combine(benchmarkDirectory, "run.lock"),
-                FileMode.CreateNew, FileAccess.Write, FileShare.None), ("path", benchmarkDirectory));
-        var reportPath = Path.Combine(benchmarkDirectory, "report.json");
-        var playbackPath = Path.Combine(benchmarkDirectory, "playback.html");
+        using var context = BenchmarkRunner.Reserve(options.CatalogDirectory, options.Version, descriptor.Id, SeedCount);
+        var store = context.Store;
+        var benchmarkDirectory = context.BenchmarkDirectory;
+        var reportPath = context.ReportPath;
+        var playbackPath = context.PlaybackPath;
         var config = new TrainingConfig(TotalEpisodes: options.Episodes);
         var results = new List<SeedResult>();
         var replay = new List<ReplayEpisode>();
@@ -75,162 +88,107 @@ public static class V1Command
             null, null, SeedCount, EvaluationEpisodes, 1,
             System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
             config, []);
-        WriteReport(reportPath, report);
-        var originalThreads = get_num_threads();
+        BenchmarkRunner.WriteJson(reportPath, report);
         var activeSeed = 0;
-        try
-        {
-            set_num_threads(1);
-            store.RegisterGame(descriptor);
-            output.WriteLine($"=== v1: Visual / Scratch / {descriptor.DisplayName} ===");
-            output.WriteLine($"Five seeds, {config.TotalEpisodes} training episodes each; target {TargetGoalRate:P0}.");
-            output.WriteLine($"Evidence: {benchmarkDirectory}");
-            for (var seed = 1; seed <= SeedCount; seed++)
+        return BenchmarkRunner.RunSingleThreaded(
+            options.Version,
+            () => activeSeed,
+            () =>
             {
-                activeSeed = seed;
-                var version = $"{options.Version}-seed-{seed}";
-                var environmentSeed = 100 + seed;
-                var actionSeed = 200 + seed;
-                var evaluationSeed = 1000 + seed;
-                var evaluationActionSeed = 3000 + seed;
-                var baselineActionSeed = 5000 + seed;
-                var checkpointPath = store.GetWeightsPath(descriptor.Id, version);
-                output.WriteLine($"Seed {seed}/{SeedCount}: training from pixels...");
-                manual_seed(seed);
-                var timer = Stopwatch.StartNew();
-                using (var student = new ModularPolicy(descriptor.Spec, TrainingModality.Visual))
+                store.RegisterGame(descriptor);
+                output.WriteLine($"=== v1: Visual / Scratch / {descriptor.DisplayName} ===");
+                output.WriteLine($"Five seeds, {config.TotalEpisodes} training episodes each; target {TargetGoalRate:P0}.");
+                output.WriteLine($"Evidence: {benchmarkDirectory}");
+                for (var seed = 1; seed <= SeedCount; seed++)
                 {
-                    new GenerationalPpoTrainer().Train(
-                        descriptor.CreateEnvironment(new Random(environmentSeed)), student,
-                        config: config, rng: new Random(actionSeed),
-                        onMetric: metric =>
-                        {
-                            store.AppendMetricPoint(descriptor.Id, version, metric);
-                            if (metric.Episode % 100 == 0 || metric.Episode == config.TotalEpisodes)
-                                output.WriteLine(
-                                    $"  Seed {seed}: episode {metric.Episode}/{config.TotalEpisodes}, " +
-                                    $"rollout goals {metric.GoalRate:P1}");
-                        },
-                        onLog: line => store.AppendLogLine(descriptor.Id, version, line));
-                    student.SaveWeights(checkpointPath);
-                }
-                var trainingSeconds = timer.Elapsed.TotalSeconds;
-                timer.Restart();
-                Evaluation evaluation;
-                using (var reloaded = new ModularPolicy(descriptor.Spec, TrainingModality.Visual))
-                {
-                    reloaded.LoadWeights(checkpointPath);
-                    reloaded.eval();
-                    evaluation = Evaluate(reloaded, evaluationSeed, evaluationActionSeed, checkpointPath,
-                        seed == 1 ? replay : null, seed);
-                }
-                var baseline = Evaluate(null, evaluationSeed, baselineActionSeed, "", null);
-                results.Add(new SeedResult(
-                    seed, environmentSeed, actionSeed, evaluationSeed, evaluationActionSeed, baselineActionSeed,
-                    version, checkpointPath, trainingSeconds, timer.Elapsed.TotalSeconds, evaluation, baseline));
+                    activeSeed = seed;
+                    var schedule = BenchmarkRunner.SeedSchedule.Create(options.Version, seed);
+                    var version = schedule.Version;
+                    var checkpointPath = store.GetWeightsPath(descriptor.Id, version);
+                    output.WriteLine($"Seed {seed}/{SeedCount}: training from pixels...");
+                    manual_seed(seed);
+                    var timer = Stopwatch.StartNew();
+                    using (var student = new ModularPolicy(descriptor.Spec, TrainingModality.Visual))
+                    {
+                        new GenerationalPpoTrainer().Train(
+                            descriptor.CreateEnvironment(new Random(schedule.EnvironmentSeed)), student,
+                            config: config, rng: new Random(schedule.ActionSeed),
+                            onMetric: metric =>
+                            {
+                                store.AppendMetricPoint(descriptor.Id, version, metric);
+                                if (metric.Episode % 100 == 0 || metric.Episode == config.TotalEpisodes)
+                                    output.WriteLine(
+                                        $"  Seed {seed}: episode {metric.Episode}/{config.TotalEpisodes}, " +
+                                        $"rollout goals {metric.GoalRate:P1}");
+                            },
+                            onLog: line => store.AppendLogLine(descriptor.Id, version, line));
+                        student.SaveWeights(checkpointPath);
+                    }
+                    var trainingSeconds = timer.Elapsed.TotalSeconds;
+                    timer.Restart();
+                    Evaluation evaluation;
+                    using (var reloaded = new ModularPolicy(descriptor.Spec, TrainingModality.Visual))
+                    {
+                        reloaded.LoadWeights(checkpointPath);
+                        reloaded.eval();
+                        evaluation = Evaluate(reloaded, schedule.EvaluationSeed, schedule.EvaluationActionSeed,
+                            checkpointPath, seed == 1 ? replay : null, seed);
+                    }
+                    var baseline = Evaluate(null, schedule.EvaluationSeed, schedule.BaselineActionSeed, "", null);
+                    results.Add(new SeedResult(
+                        seed, schedule.EnvironmentSeed, schedule.ActionSeed, schedule.EvaluationSeed,
+                        schedule.EvaluationActionSeed, schedule.BaselineActionSeed,
+                        version, checkpointPath, trainingSeconds, timer.Elapsed.TotalSeconds, evaluation, baseline));
 
-                var (weightsRel, metricsRel, logRel) = CatalogStore.GetRelativeRunPaths(descriptor.Id, version);
-                store.RecordModelVersion(descriptor.Id, new ModelVersionEntry(
-                    version, TrainingModality.Visual, GenerationalMode.Scratch, null, DateTimeOffset.UtcNow,
-                    evaluation.MeanReward, evaluation.GoalRate, config.TotalEpisodes, weightsRel, metricsRel, logRel));
-                store.AppendLogLine(descriptor.Id, version,
-                    $"Saved checkpoint evaluation: {evaluation.Wins}/{EvaluationEpisodes} goals " +
-                    $"({evaluation.GoalRate:P2}); evaluation seed {evaluationSeed}.");
-                report = report with { Runs = results.ToArray() };
-                WriteReport(reportPath, report);
-                if (seed == 1)
-                    WritePlayback(playbackPath, options.Version, replay);
+                    var (weightsRel, metricsRel, logRel) = CatalogStore.GetRelativeRunPaths(descriptor.Id, version);
+                    store.RecordModelVersion(descriptor.Id, new ModelVersionEntry(
+                        version, TrainingModality.Visual, GenerationalMode.Scratch, null, DateTimeOffset.UtcNow,
+                        evaluation.MeanReward, evaluation.GoalRate, config.TotalEpisodes, weightsRel, metricsRel, logRel));
+                    store.AppendLogLine(descriptor.Id, version,
+                        $"Saved checkpoint evaluation: {evaluation.Wins}/{EvaluationEpisodes} goals " +
+                        $"({evaluation.GoalRate:P2}); evaluation seed {schedule.EvaluationSeed}.");
+                    report = report with { Runs = results.ToArray() };
+                    BenchmarkRunner.WriteJson(reportPath, report);
+                    if (seed == 1)
+                        BenchmarkRunner.WritePlaybackHtml(playbackPath, options.Version, replay, PlaybackTemplate);
+                    output.WriteLine(
+                        $"Seed {seed}: reloaded model {evaluation.GoalRate:P2}, random {baseline.GoalRate:P2}; " +
+                        $"training {trainingSeconds:0.0}s.");
+                }
+
+                var aggregate = results.Average(result => result.Evaluation.GoalRate);
+                var randomRate = results.Average(result => result.RandomBaseline.GoalRate);
+                var passed = aggregate >= TargetGoalRate;
+                report = report with
+                {
+                    Status = passed ? "Passed" : "NotQualified",
+                    Passed = passed,
+                    AggregateGoalRate = aggregate,
+                    RandomGoalRate = randomRate
+                };
+                BenchmarkRunner.WriteJson(reportPath, report);
                 output.WriteLine(
-                    $"Seed {seed}: reloaded model {evaluation.GoalRate:P2}, random {baseline.GoalRate:P2}; " +
-                    $"training {trainingSeconds:0.0}s.");
-            }
-
-            var aggregate = results.Average(result => result.Evaluation.GoalRate);
-            var randomRate = results.Average(result => result.RandomBaseline.GoalRate);
-            var passed = aggregate >= TargetGoalRate;
-            report = report with
-            {
-                Status = passed ? "Passed" : "NotQualified",
-                Passed = passed,
-                AggregateGoalRate = aggregate,
-                RandomGoalRate = randomRate
-            };
-            WriteReport(reportPath, report);
-            output.WriteLine(
-                $"{(passed ? "PASS" : "NOT QUALIFIED")}: five-seed saved-model goal rate {aggregate:P2}; " +
-                $"random {randomRate:P2}.");
-            output.WriteLine($"Report: {reportPath}");
-            output.WriteLine($"Watch:  {playbackPath}");
-            return passed ? 0 : 2;
-        }
-        catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
-        {
-            ErrorDiagnostic.Annotate(
-                exception, null, ("benchmarkVersion", options.Version), ("trainingSeed", activeSeed));
-            try
-            {
-                WriteReport(reportPath, report with { Status = "Failed", Failure = ErrorDiagnostic.Format(exception) });
-            }
-            catch (Exception reportException) when (ErrorDiagnostic.IsOperational(reportException))
-            {
-                error.WriteLine(ErrorDiagnostic.Format(reportException));
-            }
-            throw;
-        }
-        finally
-        {
-            set_num_threads(originalThreads);
-        }
+                    $"{(passed ? "PASS" : "NOT QUALIFIED")}: five-seed saved-model goal rate {aggregate:P2}; " +
+                    $"random {randomRate:P2}.");
+                output.WriteLine($"Report: {reportPath}");
+                output.WriteLine($"Watch:  {playbackPath}");
+                return passed ? 0 : 2;
+            },
+            failure => BenchmarkRunner.WriteJson(reportPath, report with { Status = "Failed", Failure = failure }),
+            error);
     }
 
     private static Options ParseOptions(string[] args)
     {
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        for (var index = 0; index < args.Length; index += 2)
-        {
-            var flag = args[index];
-            if (flag is not ("--version" or "--episodes" or "--catalog") ||
-                index + 1 >= args.Length || args[index + 1].StartsWith("--", StringComparison.Ordinal) ||
-                !values.TryAdd(flag, args[index + 1]))
-                throw InvalidOption(flag);
-        }
-        var version = values.GetValueOrDefault("--version", "v1.0");
-        if (!Regex.IsMatch(version, @"\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\z"))
-            throw InvalidOption("--version");
-        var episodes = 2000;
-        if (values.TryGetValue("--episodes", out var value) && (!int.TryParse(value, out episodes) || episodes <= 0))
-            throw InvalidOption("--episodes");
-        if (values.TryGetValue("--catalog", out var catalog) && string.IsNullOrWhiteSpace(catalog))
-            throw InvalidOption("--catalog");
-        var directory = ErrorDiagnostic.Run(ErrorCodes.CatalogWriteFailed,
-            () => Path.GetFullPath(catalog ?? CatalogStore.ResolveDefaultRootDirectory()), ("path", catalog));
-        return new Options(version, episodes, directory);
+        var common = BenchmarkRunner.ParseCommonOptions(args, "v1.0", 2000, AllowedFlags, InvalidOption);
+        return new Options(common.Version, common.Episodes, common.CatalogDirectory);
     }
 
     private static ArgumentException InvalidOption(string option) =>
-        ErrorDiagnostic.Annotate(new ArgumentException(
-            $"Invalid v1 option '{option}'. Use --version <unique-name>, --episodes <positive-count>, " +
-            "--catalog <directory>."),
-            ErrorCodes.CliInvalidOption, ("option", option));
-
-    private static InvalidOperationException AlreadyExists(string path) =>
-        ErrorDiagnostic.Annotate(new InvalidOperationException(
-            $"Benchmark or model run already exists: '{path}'. " +
-            "Choose a new --version; existing evidence is never overwritten."),
-            ErrorCodes.BenchmarkAlreadyExists, ("path", path));
-
-    private static void RequireAbsent(string path)
-    {
-        try
-        {
-            File.GetAttributes(path);
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return;
-        }
-        throw AlreadyExists(path);
-    }
+        BenchmarkRunner.InvalidOption(
+            "v1",
+            "--version <unique-name>, --episodes <positive-count>, --catalog <directory>.",
+            option);
 
     private static Evaluation Evaluate(ModularPolicy? policy, int evaluationSeed, int actionSeed,
         string checkpointPath, List<ReplayEpisode>? replay, int trainingSeed = 0)
@@ -296,95 +254,5 @@ public static class V1Command
             rgb[pixel * 3 + channel] = (byte)MathF.Round(frame.Pixels[channel * plane + pixel] * 255);
         return new ReplayFrame(environment.State.Steps, action,
             action is null ? "Start" : environment.Spec.ActionNames[action.Value], reward, Convert.ToBase64String(rgb));
-    }
-
-    private static void WriteReport(string path, Report report) =>
-        WriteArtifact(path, JsonSerializer.Serialize(report, JsonOptions));
-
-    private static void WriteArtifact(string path, string content) =>
-        ErrorDiagnostic.Run(ErrorCodes.BenchmarkWriteFailed, () =>
-        {
-            var temporary = path + ".tmp";
-            File.WriteAllText(temporary, content);
-            File.Move(temporary, path, overwrite: true);
-        }, ("path", path));
-
-    private static void WritePlayback(string path, string version, IReadOnlyList<ReplayEpisode> episodes)
-    {
-        var data = JsonSerializer.Serialize(episodes, JsonOptions);
-        var title = WebUtility.HtmlEncode(version);
-        WriteArtifact(path, $$"""
-            <!doctype html>
-            <html lang="en">
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width,initial-scale=1">
-              <title>GameTrainerSharp - {{title}} playback</title>
-              <style>
-                body { font: 16px system-ui,sans-serif; background:#d4d0c8; color:#111;
-                  max-width:760px; margin:32px auto; padding:16px; }
-                canvas { width:360px; max-width:100%; height:auto; image-rendering:pixelated;
-                  background:#000; border:3px inset #eee; }
-                button,select { font:inherit; margin:8px 8px 8px 0; padding:6px 12px; }
-                #identity { overflow-wrap:anywhere; font-size:13px; } #status { font-weight:bold; }
-              </style>
-            </head>
-            <body>
-              <h1>GameTrainerSharp {{title}}</h1>
-              <p>Saved visual policy, trained from scratch. Red = agent; green = goal; yellow = both.</p>
-              <p>These are the first three evaluation episodes, selected before outcomes were known.</p>
-              <select id="episode" aria-label="Episode"></select><br>
-              <canvas id="board" width="20" height="20" aria-label="Recorded GridWorld frame"></canvas><br>
-              <button id="play">Play</button><button id="restart">Replay</button>
-              <p id="status"></p><p id="identity"></p>
-              <script id="replay-data" type="application/json">{{data}}</script>
-              <script>
-                const episodes = JSON.parse(document.getElementById('replay-data').textContent);
-                const selector = document.getElementById('episode');
-                const canvas = document.getElementById('board'), context = canvas.getContext('2d');
-                const play = document.getElementById('play');
-                let frameIndex = 0, timer = null;
-                episodes.forEach((episode,index) => {
-                  const option = document.createElement('option');
-                  option.value = index;
-                  option.textContent = `Episode ${episode.episode}: (${episode.startRow},${episode.startCol}) - `
-                    + `${episode.won ? 'Goal' : 'Truncated'}`;
-                  selector.appendChild(option);
-                });
-                function stop() { clearTimeout(timer); timer = null; play.textContent = 'Play'; }
-                function draw() {
-                  const episode = episodes[Number(selector.value)], frame = episode.frames[frameIndex];
-                  const rgb = atob(frame.rgb), image = context.createImageData(20,20);
-                  for (let pixel = 0; pixel < 400; pixel++) {
-                    for (let channel = 0; channel < 3; channel++)
-                      image.data[pixel*4+channel] = rgb.charCodeAt(pixel*3+channel);
-                    image.data[pixel*4+3] = 255;
-                  }
-                  context.putImageData(image,0,0);
-                  const outcome = frameIndex === episode.frames.length-1
-                    ? (episode.won ? ' - GOAL' : ' - TRUNCATED')
-                    : '';
-                  document.getElementById('status').textContent =
-                    `Step ${frame.step}: ${frame.actionName}; reward ${frame.reward}${outcome}`;
-                  document.getElementById('identity').textContent = `Training seed ${episode.seed}; `
-                    + `evaluation seed ${episode.evaluationSeed}; checkpoint: ${episode.checkpointPath}`;
-                }
-                function advance() {
-                  const episode = episodes[Number(selector.value)];
-                  if (frameIndex < episode.frames.length-1) { frameIndex++; draw(); timer = setTimeout(advance,200); }
-                  else stop();
-                }
-                play.onclick = () => {
-                  if (timer !== null) { stop(); return; }
-                  if (frameIndex === episodes[Number(selector.value)].frames.length-1) frameIndex = 0;
-                  draw(); play.textContent = 'Pause'; timer = setTimeout(advance,200);
-                };
-                document.getElementById('restart').onclick = () => { stop(); frameIndex = 0; draw(); };
-                selector.onchange = () => { stop(); frameIndex = 0; draw(); };
-                draw();
-              </script>
-            </body>
-            </html>
-            """);
     }
 }

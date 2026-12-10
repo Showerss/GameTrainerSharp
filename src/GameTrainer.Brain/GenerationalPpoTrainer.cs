@@ -286,7 +286,7 @@ public sealed class GenerationalPpoTrainer
                     step++;
                     var probs = policy.GetActionProbabilities(env);
                     // Greedy/stochastic evaluation with slight exploration if tied
-                    var action = SelectEvaluationAction(probs, rng);
+                    var action = ModularPolicy.SampleCategorical(probs, rng);
                     var outcome = env.Step(action);
                     FiniteValues.Require(outcome.Reward, "reward");
                     totalReward += outcome.Reward;
@@ -543,21 +543,6 @@ public sealed class GenerationalPpoTrainer
                 throw;
             }
         }
-    }
-
-    private static int SelectEvaluationAction(float[] probs, Random rng)
-    {
-        var sample = (float)rng.NextDouble();
-        var cumulative = 0f;
-        for (var i = 0; i < probs.Length - 1; i++)
-        {
-            cumulative += probs[i];
-            if (sample <= cumulative)
-            {
-                return i;
-            }
-        }
-        return probs.Length - 1;
     }
 
     private static void ValidateConfig(TrainingConfig config)

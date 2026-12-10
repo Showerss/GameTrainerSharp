@@ -86,6 +86,13 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
         }
     }
 
+    internal static string GetDefaultCoreFileName() =>
+        OperatingSystem.IsWindows()
+            ? "sameboy_libretro.dll"
+            : OperatingSystem.IsMacOS()
+                ? "sameboy_libretro.dylib"
+                : "sameboy_libretro.so";
+
     /// <summary>
     /// Resolves the default native SameBoy libretro core path by checking an explicit override,
     /// <c>artifacts/emulators/sameboy/sameboy_libretro.{dll|so|dylib}</c>, and <see cref="AppContext.BaseDirectory"/>.
@@ -100,11 +107,7 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
             return Path.GetFullPath(overridePath);
         }
 
-        var fileName = OperatingSystem.IsWindows()
-            ? "sameboy_libretro.dll"
-            : OperatingSystem.IsMacOS()
-                ? "sameboy_libretro.dylib"
-                : "sameboy_libretro.so";
+        var fileName = GetDefaultCoreFileName();
 
         var candidates = new List<string>(4);
         if (!string.IsNullOrWhiteSpace(rootDirectory))

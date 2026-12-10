@@ -132,13 +132,7 @@ public sealed class GbSnakeDescriptor : IGameDescriptor
             return Path.GetFullPath(overridePath);
         }
 
-        var fileName = OperatingSystem.IsWindows()
-            ? "sameboy_libretro.dll"
-            : OperatingSystem.IsMacOS()
-                ? "sameboy_libretro.dylib"
-                : "sameboy_libretro.so";
-
-        var relativePath = Path.Combine("artifacts", "emulators", "sameboy", fileName);
+        var relativePath = Path.Combine("artifacts", "emulators", "sameboy", LibretroGameBoyCore.GetDefaultCoreFileName());
         if (TryFindUpwards(relativePath, rootDirectory, out var found))
         {
             return found;

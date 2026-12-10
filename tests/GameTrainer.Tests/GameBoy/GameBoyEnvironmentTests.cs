@@ -147,7 +147,8 @@ public sealed class GameBoyEnvironmentTests
         using var core = new FakeGameBoyCore();
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new GameBoyEnvironment(core, CreateLayoutProfile(), SampleRom, layouts: new StartLayoutRange(first, count)));
+            new GameBoyEnvironment(
+                core, CreateLayoutProfile(), SampleRom, layouts: new StartLayoutRange(first, count)));
     }
 
     [Fact]

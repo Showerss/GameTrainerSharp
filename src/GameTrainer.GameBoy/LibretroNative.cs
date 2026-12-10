@@ -120,7 +120,8 @@ internal sealed class LibretroInstanceLease : IDisposable
         {
             throw ErrorDiagnostic.Annotate(
                 new InvalidOperationException(
-                    "Only one LibretroGameBoyCore instance may be active per process because libretro cores store global native state."),
+                    "Only one LibretroGameBoyCore instance may be active per process " +
+                    "because libretro cores store global native state."),
                 ErrorCodes.GbConcurrentInstance,
                 ("corePath", corePath));
         }
@@ -289,7 +290,8 @@ internal sealed class LibretroNative : IDisposable
             NativeLibrary.Free(handle);
             _handle = IntPtr.Zero;
             throw ErrorDiagnostic.Annotate(
-                new InvalidOperationException($"Libretro core '{coreLibraryPath}' is missing required exports: {ex.Message}", ex),
+                new InvalidOperationException(
+                    $"Libretro core '{coreLibraryPath}' is missing required exports: {ex.Message}", ex),
                 ErrorCodes.GbCoreLoadFailed,
                 ("corePath", coreLibraryPath));
         }
@@ -302,10 +304,12 @@ internal sealed class LibretroNative : IDisposable
         {
             handle = NativeLibrary.Load(coreLibraryPath);
         }
-        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or FileLoadException or IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or FileLoadException
+                                       or IOException or UnauthorizedAccessException or ArgumentException)
         {
             throw ErrorDiagnostic.Annotate(
-                new InvalidOperationException($"Failed to load native libretro core '{coreLibraryPath}': {ex.Message}", ex),
+                new InvalidOperationException(
+                    $"Failed to load native libretro core '{coreLibraryPath}': {ex.Message}", ex),
                 ErrorCodes.GbCoreLoadFailed,
                 ("corePath", coreLibraryPath));
         }

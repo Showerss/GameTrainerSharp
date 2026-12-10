@@ -26,9 +26,12 @@ public sealed class FramePreprocessor
     /// Initializes a new <see cref="FramePreprocessor"/> with the specified stack depth and target resolution.
     /// </summary>
     /// <param name="stackSize">Number of grayscale frames stacked as channels (default 4).</param>
-    /// <param name="targetWidth">Target frame width dividing <see cref="IGameBoyCore.ScreenWidth"/> (default 40).</param>
-    /// <param name="targetHeight">Target frame height dividing <see cref="IGameBoyCore.ScreenHeight"/> (default 36).</param>
-    /// <param name="pixelIntensity">Optional per-pixel RGB to <c>[0, 1]</c> intensity mapping; <see langword="null"/> uses Rec.601 luminance.</param>
+    /// <param name="targetWidth">Target frame width dividing <see cref="IGameBoyCore.ScreenWidth"/>
+    /// (default 40).</param>
+    /// <param name="targetHeight">Target frame height dividing <see cref="IGameBoyCore.ScreenHeight"/>
+    /// (default 36).</param>
+    /// <param name="pixelIntensity">Optional per-pixel RGB to <c>[0, 1]</c> intensity mapping;
+    /// <see langword="null"/> uses Rec.601 luminance.</param>
     public FramePreprocessor(
         int stackSize = 4,
         int targetWidth = 40,
@@ -63,7 +66,8 @@ public sealed class FramePreprocessor
         {
             throw ErrorDiagnostic.Annotate(
                 new ArgumentException(
-                    $"Target dimensions {targetWidth}x{targetHeight} must evenly divide {IGameBoyCore.ScreenWidth}x{IGameBoyCore.ScreenHeight}.",
+                    $"Target dimensions {targetWidth}x{targetHeight} must evenly divide " +
+                    $"{IGameBoyCore.ScreenWidth}x{IGameBoyCore.ScreenHeight}.",
                     nameof(targetWidth)),
                 ErrorCodes.ObsShapeInvalid,
                 ("targetWidth", targetWidth),
@@ -143,7 +147,8 @@ public sealed class FramePreprocessor
     /// <param name="srcHeight">Source image height in pixels.</param>
     /// <param name="dstWidth">Destination image width in pixels (must divide <paramref name="srcWidth"/>).</param>
     /// <param name="dstHeight">Destination image height in pixels (must divide <paramref name="srcHeight"/>).</param>
-    /// <param name="pixelIntensity">Optional per-pixel RGB to <c>[0, 1]</c> intensity mapping; <see langword="null"/> uses Rec.601 luminance.</param>
+    /// <param name="pixelIntensity">Optional per-pixel RGB to <c>[0, 1]</c> intensity mapping;
+    /// <see langword="null"/> uses Rec.601 luminance.</param>
     /// <returns>Row-major normalized grayscale pixels in <c>[0, 1]</c> of length <c>dstWidth * dstHeight</c>.</returns>
     public static float[] DownsampleRgb24ToGrayscale(
         ReadOnlySpan<byte> rgb24,
@@ -189,7 +194,8 @@ public sealed class FramePreprocessor
         {
             throw ErrorDiagnostic.Annotate(
                 new ArgumentException(
-                    $"Destination dimensions {dstWidth}x{dstHeight} must evenly divide source dimensions {srcWidth}x{srcHeight}.",
+                    $"Destination dimensions {dstWidth}x{dstHeight} must evenly divide " +
+                    $"source dimensions {srcWidth}x{srcHeight}.",
                     nameof(dstWidth)),
                 ErrorCodes.ObsShapeInvalid,
                 ("srcWidth", srcWidth),

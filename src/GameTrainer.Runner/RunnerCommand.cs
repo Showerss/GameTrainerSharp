@@ -26,7 +26,9 @@ public static class RunnerCommand
     public static IReadOnlyList<IGameDescriptor> AllDescriptors { get; } =
         [.. BuiltInGames.All, .. GameBoyGames.All];
 
-    /// <summary>Runs the CLI command, returning 0 on success, 2 on unqualified benchmark, or 1 on operational failure.</summary>
+    /// <summary>
+    /// Runs the CLI command, returning 0 on success, 2 on unqualified benchmark, or 1 on operational failure.
+    /// </summary>
     public static int Run(string[] args, TextWriter? output = null, TextWriter? error = null)
     {
         output ??= Console.Out;
@@ -112,7 +114,8 @@ public static class RunnerCommand
                 new InvalidOperationException($"A parent model version is required for {mode} mode."),
                 ErrorCodes.ModelParentNotFound, ("gameId", gameId), ("mode", mode));
 
-        return new RunnerOptions(gameId, version, modality, mode, parentVersion, episodes, catalogDirectory, romPath, corePath);
+        return new RunnerOptions(
+            gameId, version, modality, mode, parentVersion, episodes, catalogDirectory, romPath, corePath);
     }
 
     private static IGameDescriptor? FindDescriptor(string gameId, string? romPath = null, string? corePath = null)
@@ -122,7 +125,8 @@ public static class RunnerCommand
         return AllDescriptors.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static void RunTraining(RunnerOptions options, CatalogStore store, TextWriter output, Action markLogInitialized)
+    private static void RunTraining(
+        RunnerOptions options, CatalogStore store, TextWriter output, Action markLogInitialized)
     {
         var (gameId, version, modality, mode, parentVersion, episodes, _, romPath, corePath) = options;
         var descriptor = FindDescriptor(gameId, romPath, corePath)!;
@@ -145,7 +149,8 @@ public static class RunnerCommand
             output.WriteLine($"=== GameTrainer.Runner: {descriptor.DisplayName} ({descriptor.Id}) ===");
             output.WriteLine($"  Version  : {version}");
             output.WriteLine($"  Modality : {modality}");
-            output.WriteLine($"  Mode     : {mode}" + (parentVersion is not null ? $" (Taught by {parentVersion})" : ""));
+            output.WriteLine(
+                $"  Mode     : {mode}" + (parentVersion is not null ? $" (Taught by {parentVersion})" : ""));
             output.WriteLine($"  Episodes : {episodes}");
             output.WriteLine($"  Catalog  : {store.RootDirectory}");
 
@@ -188,7 +193,8 @@ public static class RunnerCommand
         }
     }
 
-    private static ModularPolicy? LoadParentPolicy(CatalogStore store, IGameDescriptor descriptor, string? parentVersion)
+    private static ModularPolicy? LoadParentPolicy(
+        CatalogStore store, IGameDescriptor descriptor, string? parentVersion)
     {
         if (parentVersion is null) return null;
         var parentMeta = store.GetGame(descriptor.Id)?.Versions.FirstOrDefault(version =>

@@ -19,10 +19,12 @@ namespace GameTrainer.Brain;
 /// <param name="EntropyCoeff">Weight on policy entropy bonus.</param>
 /// <param name="InitialDistillationWeight">Starting weight on parent distillation loss.</param>
 /// <param name="DistillationWarmupEpisodes">Episodes over which distillation weight decays to zero.</param>
-/// <param name="GaeLambda">Generalized Advantage Estimation lambda in (0, 1]; 1.0 preserves v1.0 Monte-Carlo returns.</param>
+/// <param name="GaeLambda">Generalized Advantage Estimation lambda in (0, 1];
+/// 1.0 preserves v1.0 Monte-Carlo returns.</param>
 /// <param name="MinibatchSize">Minibatch size per PPO update step; 0 uses full-batch updates (v1.0 default).</param>
 /// <param name="MaxGradNorm">Maximum L2 norm for gradient clipping; 0 disables clipping (v1.0 default).</param>
-/// <param name="FinalEvaluationEpisodes">Number of post-training evaluation episodes; 0 skips redundant evaluation.</param>
+/// <param name="FinalEvaluationEpisodes">Number of post-training evaluation episodes;
+/// 0 skips redundant evaluation.</param>
 public sealed record TrainingConfig(
     int TotalEpisodes = 200,
     int BatchEpisodes = 10,
@@ -101,7 +103,9 @@ public sealed class GenerationalPpoTrainer
         {
             student.CopyDecisionHeadFrom(parent);
             onLog?.Invoke(
-                $"Transplanted DecisionHead weights (LatentDim={parent.LatentDim}, Actions={parent.Spec.ActionCount}) from parent ({parent.Modality}) to student ({student.Modality}).");
+                $"Transplanted DecisionHead weights (LatentDim={parent.LatentDim}, " +
+                $"Actions={parent.Spec.ActionCount}) from parent ({parent.Modality}) " +
+                $"to student ({student.Modality}).");
         }
 
         parent?.eval();
@@ -215,7 +219,8 @@ public sealed class GenerationalPpoTrainer
                 metrics.Add(metric);
                 onMetric?.Invoke(metric);
                 onLog?.Invoke(
-                    $"Episode {episode,4}/{config.TotalEpisodes}: MeanReward={meanReward:+0.00;-0.00}, GoalRate={goalRate * 100f:0.0}%, Lambda={lambda:0.00}");
+                    $"Episode {episode,4}/{config.TotalEpisodes}: MeanReward={meanReward:+0.00;-0.00}, " +
+                    $"GoalRate={goalRate * 100f:0.0}%, Lambda={lambda:0.00}");
 
                 batchBuffer.Clear();
                 batchRewards.Clear();
@@ -237,7 +242,8 @@ public sealed class GenerationalPpoTrainer
                 ? (metrics[^1].MeanReward, metrics[^1].GoalRate)
                 : (0f, 0f);
         onLog?.Invoke(
-            $"Finished training: FinalEval MeanReward={finalMeanReward:+0.00;-0.00}, GoalRate={finalGoalRate * 100f:0.0}%");
+            $"Finished training: FinalEval MeanReward={finalMeanReward:+0.00;-0.00}, " +
+            $"GoalRate={finalGoalRate * 100f:0.0}%");
 
         return new TrainingSummary(
             FinalMeanReward: finalMeanReward,
@@ -458,7 +464,9 @@ public sealed class GenerationalPpoTrainer
                             mbAdv[k] = normalizedAdv[idx];
                             if (mbFlatParentProbs is not null && flatParentProbs is not null)
                             {
-                                Array.Copy(flatParentProbs, idx * actionCount, mbFlatParentProbs, k * actionCount, actionCount);
+                                Array.Copy(
+                                    flatParentProbs, idx * actionCount,
+                                    mbFlatParentProbs, k * actionCount, actionCount);
                             }
                         }
                     }
@@ -498,7 +506,8 @@ public sealed class GenerationalPpoTrainer
                     Tensor totalLoss;
                     if (hasParent && mbFlatParentProbs is not null)
                     {
-                        using var parentProbsTensor = tensor(mbFlatParentProbs, [mbCount, actionCount], dtype: ScalarType.Float32);
+                        using var parentProbsTensor = tensor(
+                            mbFlatParentProbs, [mbCount, actionCount], dtype: ScalarType.Float32);
                         using var distillLoss = -(parentProbsTensor * logProbs).sum(dim: -1).mean();
                         totalLoss = baseLoss + distillationWeight * distillLoss;
                     }

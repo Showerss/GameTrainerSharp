@@ -152,7 +152,8 @@ public sealed class CatalogStore : ICatalogStore
     public string GetLogPath(string gameId, string version) =>
         Path.Combine(GetRunDirectory(gameId, version), "training.log");
 
-    public static (string WeightsRel, string MetricsRel, string LogRel) GetRelativeRunPaths(string gameId, string version)
+    public static (string WeightsRel, string MetricsRel, string LogRel) GetRelativeRunPaths(
+        string gameId, string version)
     {
         var prefix = $"runs/{SanitizeSegment(gameId)}/{SanitizeSegment(version)}";
         return ($"{prefix}/model.pt", $"{prefix}/metrics.jsonl", $"{prefix}/training.log");

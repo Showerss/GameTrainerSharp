@@ -407,7 +407,9 @@ public sealed class MainWindow : Window
                 FontSize = 12,
                 Text = row is null
                     ? string.Empty
-                    : $"{row.Version,-9} | {row.StageDisplay,-8} | {row.ModeDisplay,-17} | {row.TaughtByDisplay,-16} | {row.GoalRateDisplay,7} | {row.MeanRewardDisplay,8} | {row.UpdatedAtDisplay}"
+                    : $"{row.Version,-9} | {row.StageDisplay,-8} | {row.ModeDisplay,-17} | " +
+                      $"{row.TaughtByDisplay,-16} | {row.GoalRateDisplay,7} | {row.MeanRewardDisplay,8} | " +
+                      $"{row.UpdatedAtDisplay}"
             });
 
         _addGameComboBox.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<IGameDescriptor>(
@@ -427,7 +429,10 @@ public sealed class MainWindow : Window
         if (_vm.SelectedModelVersion is { } ver)
         {
             _chartSummaryText.Text =
-                $"Version: {ver.Version} ({ver.StageDisplay}, {ver.ModeDisplay})  |  Taught By: {ver.TaughtByDisplay}  |  Final Goal Rate: {ver.GoalRateDisplay}  |  Final Mean Reward: {ver.MeanRewardDisplay}";
+                $"Version: {ver.Version} ({ver.StageDisplay}, {ver.ModeDisplay})  |  " +
+                $"Taught By: {ver.TaughtByDisplay}  |  " +
+                $"Final Goal Rate: {ver.GoalRateDisplay}  |  " +
+                $"Final Mean Reward: {ver.MeanRewardDisplay}";
 
             _chartControl.SetSeries(
                 ver.Version,

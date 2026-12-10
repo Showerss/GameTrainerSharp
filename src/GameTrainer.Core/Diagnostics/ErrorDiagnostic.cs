@@ -71,7 +71,9 @@ public static class ErrorDiagnostic
         var code = Code(exception);
         var context = exception.Data.Cast<DictionaryEntry>()
             .Where(entry => entry.Key is string key && key.StartsWith(ContextPrefix, StringComparison.Ordinal))
-            .Select(entry => $"{((string)entry.Key)[ContextPrefix.Length..]}={Convert.ToString(entry.Value, CultureInfo.InvariantCulture)}");
+            .Select(entry =>
+                $"{((string)entry.Key)[ContextPrefix.Length..]}=" +
+                $"{Convert.ToString(entry.Value, CultureInfo.InvariantCulture)}");
         var fields = string.Join(", ", context);
         var summary = $"{(code is null ? exception.GetType().Name : $"[{code}]")} {exception.Message}";
         if (fields.Length > 0)

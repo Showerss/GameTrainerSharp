@@ -6,7 +6,8 @@ namespace GameTrainer.GameBoy;
 /// <summary>
 /// Reusable <see cref="IGameEnvironment"/> adapter that drives an <see cref="IGameBoyCore"/>
 /// using a data-only <see cref="GameBoyGameProfile"/>, handling boot-to-gameplay save-state capture,
-/// fast save-state resets drawn from a range of start layouts with optional frame jitter, frame-skip stepping, WRAM delta rewards, and visual frame stacking.
+/// fast save-state resets drawn from a range of start layouts with optional frame jitter, frame-skip stepping,
+/// WRAM delta rewards, and visual frame stacking.
 /// </summary>
 public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
 {
@@ -36,7 +37,8 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
     /// <param name="profile">Game profile defining actions, timing, rewards, boot sequence, and WRAM decoding.</param>
     /// <param name="romBytes">Raw Game Boy ROM bytes to load into <paramref name="core"/> on first reset.</param>
     /// <param name="rng">Optional random number generator for post-reset jitter frames.</param>
-    /// <param name="stackSize">Number of consecutive grayscale frames stacked along the channel dimension (default 4).</param>
+    /// <param name="stackSize">Number of consecutive grayscale frames stacked along the channel dimension
+    /// (default 4).</param>
     /// <param name="layouts">Start layouts to draw from on each reset (default <see cref="StartLayoutRange.Single"/>);
     /// ranges beyond layout <c>0</c> require a profile <see cref="GameBoyGameProfile.LayoutAdvanceSequence"/>.</param>
     public GameBoyEnvironment(
@@ -68,7 +70,8 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
         if (profile.ActionButtons.Count != profile.ActionNames.Count)
         {
             throw new ArgumentException(
-                $"Profile ActionButtons count ({profile.ActionButtons.Count}) must match ActionNames count ({profile.ActionNames.Count}).",
+                $"Profile ActionButtons count ({profile.ActionButtons.Count}) must match " +
+                $"ActionNames count ({profile.ActionNames.Count}).",
                 nameof(profile));
         }
 
@@ -87,7 +90,8 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
 
         if (profile.MaxJitterFrames < 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(profile), profile.MaxJitterFrames, "MaxJitterFrames cannot be negative.");
+            throw new ArgumentOutOfRangeException(
+                nameof(profile), profile.MaxJitterFrames, "MaxJitterFrames cannot be negative.");
         }
 
         if (profile.MaxSteps <= 0)
@@ -97,7 +101,8 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
 
         if (profile.StarvationLimit <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(profile), profile.StarvationLimit, "StarvationLimit must be positive.");
+            throw new ArgumentOutOfRangeException(
+                nameof(profile), profile.StarvationLimit, "StarvationLimit must be positive.");
         }
 
         var layoutRange = layouts ?? StartLayoutRange.Single;
@@ -114,7 +119,8 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
             throw new ArgumentOutOfRangeException(
                 nameof(layouts),
                 layoutRange,
-                $"Profile '{profile.Id}' defines no LayoutAdvanceSequence, so only the single start layout 0 is available.");
+                $"Profile '{profile.Id}' defines no LayoutAdvanceSequence, " +
+                "so only the single start layout 0 is available.");
         }
 
         _core = core;
@@ -179,7 +185,8 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
     /// termination and starvation/max-step truncation.
     /// </summary>
     /// <param name="actionIndex">Zero-based discrete action index in <c>0..Spec.ActionCount - 1</c>.</param>
-    /// <returns>The step outcome with <see cref="StepOutcome.ReachedGoal"/> explicitly set to <see langword="false"/>.</returns>
+    /// <returns>The step outcome with <see cref="StepOutcome.ReachedGoal"/> explicitly set to
+    /// <see langword="false"/>.</returns>
     public StepOutcome Step(int actionIndex)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -407,7 +414,8 @@ public sealed class GameBoyEnvironment : IGameEnvironment, IDisposable
         {
             throw;
         }
-        catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentOutOfRangeException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentOutOfRangeException
+                                       or ArgumentException or InvalidOperationException)
         {
             throw ErrorDiagnostic.Annotate(
                 new InvalidOperationException(

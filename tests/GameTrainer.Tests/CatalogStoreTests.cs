@@ -90,7 +90,8 @@ public class CatalogStoreTests : IDisposable
 
         var now = DateTimeOffset.UtcNow;
         store.AppendMetricPoint("gridworld", "v1.0", new EpisodeMetricPoint(50, 0.25f, 0.60f, 1.0f, now));
-        store.AppendMetricPoint("gridworld", "v1.0", new EpisodeMetricPoint(100, 0.85f, 0.96f, 0.5f, now.AddSeconds(5)));
+        store.AppendMetricPoint(
+            "gridworld", "v1.0", new EpisodeMetricPoint(100, 0.85f, 0.96f, 0.5f, now.AddSeconds(5)));
 
         store.AppendLogLine("gridworld", "v1.0", "Started training run v1.0 (Vector, Scratch)");
         store.AppendLogLine("gridworld", "v1.0", "Episode 100: GoalRate=96.0%");

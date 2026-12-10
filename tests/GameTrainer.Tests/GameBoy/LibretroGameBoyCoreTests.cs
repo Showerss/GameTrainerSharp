@@ -110,7 +110,8 @@ public sealed class LibretroGameBoyCoreTests
             var leaseEx = Assert.Throws<InvalidOperationException>(() => LibretroInstanceLease.Acquire("second.dll"));
             Assert.Equal(ErrorCodes.GbConcurrentInstance, ErrorDiagnostic.Code(leaseEx));
 
-            // Attempting to construct a LibretroGameBoyCore while a lease is active also fails fast with GbConcurrentInstance
+            // Attempting to construct a LibretroGameBoyCore while a lease is active also fails fast
+            // with GbConcurrentInstance
             var coreEx = Assert.Throws<InvalidOperationException>(() => new LibretroGameBoyCore("second.dll"));
             Assert.Equal(ErrorCodes.GbConcurrentInstance, ErrorDiagnostic.Code(coreEx));
         }

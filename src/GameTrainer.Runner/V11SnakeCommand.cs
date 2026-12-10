@@ -107,7 +107,9 @@ public static class V11SnakeCommand
     /// <param name="args">Subcommand arguments following <c>v1.1</c>.</param>
     /// <param name="output">Standard output writer for progress messages.</param>
     /// <param name="error">Error writer for secondary diagnostic failures.</param>
-    /// <param name="coreFactory">Optional <see cref="IGameBoyCore"/> factory override for deterministic testing.</param>
+    /// <param name="coreFactory">
+    /// Optional <see cref="IGameBoyCore"/> factory override for deterministic testing.
+    /// </param>
     /// <param name="evaluationEpisodesOverride">Optional override for held-out evaluation episodes per seed.</param>
     /// <returns><c>0</c> if qualified, <c>2</c> if completed below target.</returns>
     public static int Run(
@@ -130,14 +132,16 @@ public static class V11SnakeCommand
         var benchmarkDirectory = Path.Combine(options.CatalogDirectory, "benchmarks", options.Version);
         RequireAbsent(benchmarkDirectory);
         for (var seed = 1; seed <= SeedCount; seed++)
-            RequireAbsent(Path.Combine(options.CatalogDirectory, "runs", descriptor.Id, $"{options.Version}-seed-{seed}"));
+            RequireAbsent(Path.Combine(
+                options.CatalogDirectory, "runs", descriptor.Id, $"{options.Version}-seed-{seed}"));
 
         var store = new CatalogStore(options.CatalogDirectory);
         var existing = store.GetGame(descriptor.Id);
         for (var seed = 1; seed <= SeedCount; seed++)
         {
             if (existing?.Versions.Any(version =>
-                    string.Equals(version.Version, $"{options.Version}-seed-{seed}", StringComparison.OrdinalIgnoreCase)) == true)
+                    string.Equals(
+                        version.Version, $"{options.Version}-seed-{seed}", StringComparison.OrdinalIgnoreCase)) == true)
                 throw AlreadyExists($"{options.Version}-seed-{seed}");
         }
 
@@ -189,8 +193,12 @@ public static class V11SnakeCommand
             set_num_threads(1);
             store.RegisterGame(descriptor);
             output.WriteLine($"=== v1.1: Visual / Scratch / {descriptor.DisplayName} ===");
-            output.WriteLine($"Five seeds, {config.TotalEpisodes} training episodes each; target >= {TargetMeanApples:0.0} mean apples and > {MinRandomMultiplier:0.#}x random.");
-            output.WriteLine($"Training layouts {FormatLayouts(GbSnakeProfile.TrainingLayouts)}; held-out evaluation layouts {FormatLayouts(GbSnakeProfile.EvaluationLayouts)}.");
+            output.WriteLine(
+                $"Five seeds, {config.TotalEpisodes} training episodes each; " +
+                $"target >= {TargetMeanApples:0.0} mean apples and > {MinRandomMultiplier:0.#}x random.");
+            output.WriteLine(
+                $"Training layouts {FormatLayouts(GbSnakeProfile.TrainingLayouts)}; " +
+                $"held-out evaluation layouts {FormatLayouts(GbSnakeProfile.EvaluationLayouts)}.");
             output.WriteLine($"Evidence: {benchmarkDirectory}");
 
             for (var seed = 1; seed <= SeedCount; seed++)
@@ -219,7 +227,9 @@ public static class V11SnakeCommand
                         {
                             store.AppendMetricPoint(descriptor.Id, version, metric);
                             if (metric.Episode % 100 == 0 || metric.Episode == config.TotalEpisodes)
-                                output.WriteLine($"  Seed {seed}: episode {metric.Episode}/{config.TotalEpisodes}, mean reward {metric.MeanReward:+0.00;-0.00}");
+                                output.WriteLine(
+                                    $"  Seed {seed}: episode {metric.Episode}/{config.TotalEpisodes}, " +
+                                    $"mean reward {metric.MeanReward:+0.00;-0.00}");
                         },
                         onLog: line => store.AppendLogLine(descriptor.Id, version, line));
                     student.SaveWeights(checkpointPath);
@@ -281,14 +291,19 @@ public static class V11SnakeCommand
                     metricsRel,
                     logRel));
                 store.AppendLogLine(descriptor.Id, version,
-                    $"Saved checkpoint evaluation: mean apples {evaluation.MeanApples:0.00} (max {evaluation.MaxApples}), random {baseline.MeanApples:0.00}; evaluation seed {evaluationSeed}.");
+                    $"Saved checkpoint evaluation: mean apples {evaluation.MeanApples:0.00} " +
+                    $"(max {evaluation.MaxApples}), random {baseline.MeanApples:0.00}; " +
+                    $"evaluation seed {evaluationSeed}.");
 
                 report = report with { Runs = results.ToArray() };
                 WriteReport(reportPath, report);
                 if (seed == 1)
                     WritePlayback(playbackPath, options.Version, replay);
 
-                output.WriteLine($"Seed {seed}: reloaded model {evaluation.MeanApples:0.00} apples (max {evaluation.MaxApples}), random {baseline.MeanApples:0.00}; training {trainingSeconds:0.0}s.");
+                output.WriteLine(
+                    $"Seed {seed}: reloaded model {evaluation.MeanApples:0.00} apples " +
+                    $"(max {evaluation.MaxApples}), random {baseline.MeanApples:0.00}; " +
+                    $"training {trainingSeconds:0.0}s.");
             }
 
             var aggregateApples = results.Average(r => r.Evaluation.MeanApples);
@@ -304,14 +319,17 @@ public static class V11SnakeCommand
             };
             WriteReport(reportPath, report);
 
-            output.WriteLine($"{(passed ? "PASS" : "NOT QUALIFIED")}: five-seed saved-model mean apples {aggregateApples:0.00}; random {randomApples:0.00}.");
+            output.WriteLine(
+                $"{(passed ? "PASS" : "NOT QUALIFIED")}: five-seed saved-model mean apples " +
+                $"{aggregateApples:0.00}; random {randomApples:0.00}.");
             output.WriteLine($"Report: {reportPath}");
             output.WriteLine($"Watch:  {playbackPath}");
             return passed ? 0 : 2;
         }
         catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
         {
-            ErrorDiagnostic.Annotate(exception, null, ("benchmarkVersion", options.Version), ("trainingSeed", activeSeed));
+            ErrorDiagnostic.Annotate(
+                exception, null, ("benchmarkVersion", options.Version), ("trainingSeed", activeSeed));
             try
             {
                 WriteReport(reportPath, report with { Status = "Failed", Failure = ErrorDiagnostic.Format(exception) });
@@ -367,13 +385,15 @@ public static class V11SnakeCommand
     private static ArgumentException InvalidOption(string option) =>
         ErrorDiagnostic.Annotate(
             new ArgumentException(
-                $"Invalid v1.1 option '{option}'. Use --version <unique-name>, --episodes <positive-count>, --catalog <directory>, --rom <path>, --core <path>."),
+                $"Invalid v1.1 option '{option}'. Use --version <unique-name>, --episodes <positive-count>, " +
+                "--catalog <directory>, --rom <path>, --core <path>."),
             ErrorCodes.CliInvalidOption, ("option", option));
 
     private static InvalidOperationException AlreadyExists(string path) =>
         ErrorDiagnostic.Annotate(
             new InvalidOperationException(
-                $"Benchmark or model run already exists: '{path}'. Choose a new --version; existing evidence is never overwritten."),
+                $"Benchmark or model run already exists: '{path}'. " +
+                "Choose a new --version; existing evidence is never overwritten."),
             ErrorCodes.BenchmarkAlreadyExists, ("path", path));
 
     private static void RequireAbsent(string path)
@@ -416,7 +436,8 @@ public static class V11SnakeCommand
         for (var episode = 0; episode < evaluationEpisodes; episode++)
         {
             environment.Reset();
-            // Track peak score because GbSnakeProfile.ReadWramState returns Score=0 when the 0xFFFF death sentinel is written.
+            // Track peak score because GbSnakeProfile.ReadWramState returns Score=0
+            // when the 0xFFFF death sentinel is written.
             var peakApples = Math.Max(0, environment.LastScore);
             var frames = replay is not null && episode < ReplayEpisodeCount ? new List<ReplayFrame>() : null;
             frames?.Add(CaptureFrame(environment, step: 0, action: null, reward: 0f, apples: peakApples));
@@ -548,8 +569,10 @@ public static class V11SnakeCommand
               <meta name="viewport" content="width=device-width,initial-scale=1">
               <title>GameTrainerSharp - {{title}} Game Boy Snake playback</title>
               <style>
-                body { font: 16px system-ui,sans-serif; background:#d4d0c8; color:#111; max-width:760px; margin:32px auto; padding:16px; }
-                canvas { width:480px; max-width:100%; height:auto; image-rendering:pixelated; background:#0f380f; border:3px inset #eee; }
+                body { font: 16px system-ui,sans-serif; background:#d4d0c8; color:#111;
+                  max-width:760px; margin:32px auto; padding:16px; }
+                canvas { width:480px; max-width:100%; height:auto; image-rendering:pixelated;
+                  background:#0f380f; border:3px inset #eee; }
                 button,select { font:inherit; margin:8px 8px 8px 0; padding:6px 12px; }
                 #identity { overflow-wrap:anywhere; font-size:13px; } #status { font-weight:bold; }
               </style>
@@ -557,7 +580,8 @@ public static class V11SnakeCommand
             <body>
               <h1>GameTrainerSharp {{title}} — Game Boy Snake</h1>
               <p>Saved visual policy, trained from pixels in SameBoy (160x144 native LCD frames).</p>
-              <p>These are the first {{episodes.Count}} evaluation episodes from Seed 1, selected before outcomes were known, on held-out apple layouts never seen in training.</p>
+              <p>These are the first {{episodes.Count}} evaluation episodes from Seed 1, selected before outcomes
+                were known, on held-out apple layouts never seen in training.</p>
               <select id="episode" aria-label="Episode"></select><br>
               <canvas id="board" width="160" height="144" aria-label="Recorded Game Boy Snake frame"></canvas><br>
               <button id="play">Play</button><button id="restart">Replay</button>
@@ -573,7 +597,8 @@ public static class V11SnakeCommand
                   const option = document.createElement('option');
                   option.value = index;
                   const endTag = episode.died ? 'Died' : (episode.truncated ? 'Truncated' : 'Done');
-                  option.textContent = `Episode ${episode.episode} (layout ${episode.startLayout}): ${episode.apples} apple(s) - ${endTag}`;
+                  option.textContent = `Episode ${episode.episode} (layout ${episode.startLayout}): `
+                    + `${episode.apples} apple(s) - ${endTag}`;
                   selector.appendChild(option);
                 });
                 function stop() { clearTimeout(timer); timer = null; play.textContent = 'Play'; }
@@ -595,12 +620,16 @@ public static class V11SnakeCommand
                   const outcome = frameIndex === episode.frames.length - 1
                     ? (episode.died ? ' - DIED' : (episode.truncated ? ' - TRUNCATED' : ''))
                     : '';
-                  document.getElementById('status').textContent = `Step ${frame.step}: ${frame.actionName} | Apples: ${frame.apples} | Reward: ${frame.reward.toFixed(3)}${outcome}`;
-                  document.getElementById('identity').textContent = `Training seed ${episode.seed}; evaluation seed ${episode.evaluationSeed}; checkpoint: ${episode.checkpointPath}`;
+                  document.getElementById('status').textContent = `Step ${frame.step}: ${frame.actionName} | `
+                    + `Apples: ${frame.apples} | Reward: ${frame.reward.toFixed(3)}${outcome}`;
+                  document.getElementById('identity').textContent = `Training seed ${episode.seed}; `
+                    + `evaluation seed ${episode.evaluationSeed}; checkpoint: ${episode.checkpointPath}`;
                 }
                 function advance() {
                   const episode = episodes[Number(selector.value)];
-                  if (frameIndex < episode.frames.length - 1) { frameIndex++; draw(); timer = setTimeout(advance, 120); }
+                  if (frameIndex < episode.frames.length - 1) {
+                    frameIndex++; draw(); timer = setTimeout(advance, 120);
+                  }
                   else stop();
                 }
                 play.onclick = () => {

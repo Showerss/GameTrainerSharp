@@ -20,11 +20,14 @@ public sealed class GbSnakeDescriptor : IGameDescriptor
     private readonly GameBoyGameProfile _profile;
 
     /// <summary>
-    /// Initializes a new <see cref="GbSnakeDescriptor"/> with optional ROM path, native core path, or core factory overrides.
+    /// Initializes a new <see cref="GbSnakeDescriptor"/> with optional ROM path, native core path,
+    /// or core factory overrides.
     /// </summary>
     /// <param name="romPath">Optional explicit path to a Game Boy Snake <c>.gb</c> ROM file.</param>
     /// <param name="corePath">Optional explicit path to the native <c>sameboy_libretro</c> shared library.</param>
-    /// <param name="coreFactory">Optional factory for constructing an <see cref="IGameBoyCore"/> (useful for unit testing).</param>
+    /// <param name="coreFactory">
+    /// Optional factory for constructing an <see cref="IGameBoyCore"/> (useful for unit testing).
+    /// </param>
     public GbSnakeDescriptor(
         string? romPath = null,
         string? corePath = null,
@@ -60,7 +63,8 @@ public sealed class GbSnakeDescriptor : IGameDescriptor
 
     /// <summary>
     /// Creates a new <see cref="GameBoyEnvironment"/> configured for Game Boy Snake that draws each episode from
-    /// <paramref name="layouts"/> (for example, <see cref="GbSnakeProfile.EvaluationLayouts"/> for held-out evaluation).
+    /// <paramref name="layouts"/> (for example, <see cref="GbSnakeProfile.EvaluationLayouts"/>
+    /// for held-out evaluation).
     /// Validates the ROM image before initializing the emulator core.
     /// </summary>
     /// <param name="rng">Optional random number generator for start-layout selection and episode-start jitter.</param>
@@ -176,7 +180,8 @@ public sealed class GbSnakeDescriptor : IGameDescriptor
         {
             throw ErrorDiagnostic.Annotate(
                 new InvalidOperationException(
-                    $"Game Boy ROM at '{romPath}' is too small ({romBytes.Length} bytes; expected at least {MinimumGameBoyRomLength} bytes)."),
+                    $"Game Boy ROM at '{romPath}' is too small ({romBytes.Length} bytes; " +
+                    $"expected at least {MinimumGameBoyRomLength} bytes)."),
                 ErrorCodes.GbRomInvalid,
                 ("romPath", romPath),
                 ("romLength", romBytes.Length));
@@ -193,7 +198,8 @@ public sealed class GbSnakeDescriptor : IGameDescriptor
         {
             throw ErrorDiagnostic.Annotate(
                 new InvalidOperationException(
-                    $"Game Boy ROM at '{romPath}' failed header checksum validation (expected 0x{computedChecksum:X2}, found 0x{headerChecksum:X2})."),
+                    $"Game Boy ROM at '{romPath}' failed header checksum validation " +
+                    $"(expected 0x{computedChecksum:X2}, found 0x{headerChecksum:X2})."),
                 ErrorCodes.GbRomInvalid,
                 ("romPath", romPath),
                 ("romLength", romBytes.Length));

@@ -23,10 +23,12 @@ public sealed record LiveGameProfile
         ArgumentNullException.ThrowIfNull(Reader);
         if (Spec.VectorObservationSize < 0 || Spec.VisualChannels <= 0 ||
             Spec.VisualHeight <= 0 || Spec.VisualWidth <= 0)
-            throw new ArgumentException("Vector size must be nonnegative and visual dimensions must be positive.", nameof(Spec));
+            throw new ArgumentException(
+                "Vector size must be nonnegative and visual dimensions must be positive.", nameof(Spec));
         if (Spec.ActionCount <= 0 || Spec.ActionNames is null ||
             Spec.ActionNames.Count != Spec.ActionCount || Actions.Count != Spec.ActionCount)
-            throw new ArgumentException("Action sequences and names must agree with the positive action count.", nameof(Actions));
+            throw new ArgumentException(
+                "Action sequences and names must agree with the positive action count.", nameof(Actions));
         ArgumentOutOfRangeException.ThrowIfLessThan(ActionSettle, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThan(ResetSettle, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ReadTimeout, TimeSpan.Zero);

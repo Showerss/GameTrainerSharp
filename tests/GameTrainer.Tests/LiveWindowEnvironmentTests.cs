@@ -16,9 +16,12 @@ public class LiveWindowEnvironmentTests
         Assert.Throws<ArgumentNullException>(() => new LiveWindowEnvironment(null!, rig.Backend, rig));
         Assert.Throws<ArgumentNullException>(() => new LiveWindowEnvironment(rig.Profile, null!, rig));
         Assert.Throws<ArgumentNullException>(() => new LiveWindowEnvironment(rig.Profile, rig.Backend, null!));
-        Assert.Throws<ArgumentNullException>(() => new LiveWindowEnvironment(rig.Profile, rig.Backend with { Input = null! }, rig));
-        Assert.Throws<ArgumentNullException>(() => new LiveWindowEnvironment(rig.Profile, rig.Backend with { Capture = null! }, rig));
-        Assert.Throws<ArgumentNullException>(() => new LiveWindowEnvironment(rig.Profile, rig.Backend with { WindowLocator = null! }, rig));
+        Assert.Throws<ArgumentNullException>(
+            () => new LiveWindowEnvironment(rig.Profile, rig.Backend with { Input = null! }, rig));
+        Assert.Throws<ArgumentNullException>(
+            () => new LiveWindowEnvironment(rig.Profile, rig.Backend with { Capture = null! }, rig));
+        Assert.Throws<ArgumentNullException>(
+            () => new LiveWindowEnvironment(rig.Profile, rig.Backend with { WindowLocator = null! }, rig));
     }
 
     [Fact]
@@ -135,7 +138,8 @@ public class LiveWindowEnvironmentTests
         Assert.Equal(step ? "step" : "reset", error.Data["GameTrainer.Context.liveOperation"]);
         if (step)
             Assert.Equal(0, error.Data["GameTrainer.Context.actionIndex"]);
-        Assert.DoesNotContain(rig.Events, e => e.StartsWith("tap:") || e.StartsWith("chord:") || e.StartsWith("capture:"));
+        Assert.DoesNotContain(
+            rig.Events, e => e.StartsWith("tap:") || e.StartsWith("chord:") || e.StartsWith("capture:"));
         AssertUnavailable(rig);
     }
 
@@ -394,7 +398,8 @@ public class LiveWindowEnvironmentTests
     }
 
     private static void AssertResetRequired(Action action) =>
-        Assert.Contains("reset", Assert.Throws<InvalidOperationException>(action).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "reset", Assert.Throws<InvalidOperationException>(action).Message, StringComparison.OrdinalIgnoreCase);
 
     private static Frame Pixel(byte value) => new([value, 0, value, 255], 1, 1, 4);
     private sealed record State(int Value, int Cursor) : LiveGameState;

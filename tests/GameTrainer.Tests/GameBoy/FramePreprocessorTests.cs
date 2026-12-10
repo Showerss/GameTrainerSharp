@@ -88,8 +88,10 @@ public sealed class FramePreprocessorTests
         var preprocessor = new FramePreprocessor(stackSize: 4, targetWidth: 40, targetHeight: 36);
         const byte lowIntensity = 51; // 51 / 255 == 0.2f
         const byte highIntensity = 204; // 204 / 255 == 0.8f
-        var frameLow = CreateSolidRgb24(IGameBoyCore.ScreenWidth, IGameBoyCore.ScreenHeight, lowIntensity, lowIntensity, lowIntensity);
-        var frameHigh = CreateSolidRgb24(IGameBoyCore.ScreenWidth, IGameBoyCore.ScreenHeight, highIntensity, highIntensity, highIntensity);
+        var frameLow = CreateSolidRgb24(
+            IGameBoyCore.ScreenWidth, IGameBoyCore.ScreenHeight, lowIntensity, lowIntensity, lowIntensity);
+        var frameHigh = CreateSolidRgb24(
+            IGameBoyCore.ScreenWidth, IGameBoyCore.ScreenHeight, highIntensity, highIntensity, highIntensity);
 
         var resetFrame = preprocessor.Reset(frameLow);
 

@@ -30,16 +30,23 @@ public static class GbSnakeProfile
     /// <summary>WRAM offset (<c>0xC0C6</c>) of the low byte of <c>snakes[0].score</c> (uint16 little-endian).</summary>
     public const int ScoreLowOffset = 0x00C6;
 
-    /// <summary>WRAM offset (<c>0xC0C7</c>) of the high byte of <c>snakes[0].score</c> (uint16 little-endian).</summary>
+    /// <summary>
+    /// WRAM offset (<c>0xC0C7</c>) of the high byte of <c>snakes[0].score</c> (uint16 little-endian).
+    /// </summary>
     public const int ScoreHighOffset = 0x00C7;
 
     /// <summary>WRAM offset (<c>0xC149</c>) of the <c>update</c> frame counter (<c>0..7</c>).</summary>
     public const int UpdateCounterOffset = 0x0149;
 
-    /// <summary>WRAM offset (<c>0xC14A</c>) of <c>enable_move</c> (<c>0</c> waiting for Start, <c>1</c> active).</summary>
+    /// <summary>
+    /// WRAM offset (<c>0xC14A</c>) of <c>enable_move</c> (<c>0</c> waiting for Start, <c>1</c> active).
+    /// </summary>
     public const int EnableMoveOffset = 0x014A;
 
-    /// <summary>WRAM offset (<c>0xC144</c>) of <c>num_apples</c> (apples on the board, <c>1..10</c>; Select on the map adds one).</summary>
+    /// <summary>
+    /// WRAM offset (<c>0xC144</c>) of <c>num_apples</c> (apples on the board, <c>1..10</c>;
+    /// Select on the map adds one).
+    /// </summary>
     public const int NumApplesOffset = 0x0144;
 
     /// <summary>
@@ -48,7 +55,9 @@ public static class GbSnakeProfile
     /// </summary>
     public static StartLayoutRange TrainingLayouts { get; } = new(First: 0, Count: 64);
 
-    /// <summary>Held-out start layouts (disjoint from <see cref="TrainingLayouts"/>) used for checkpoint evaluation.</summary>
+    /// <summary>
+    /// Held-out start layouts (disjoint from <see cref="TrainingLayouts"/>) used for checkpoint evaluation.
+    /// </summary>
     public static StartLayoutRange EvaluationLayouts { get; } = new(First: 64, Count: 20);
 
     /// <summary>Apples kept on the board by the boot and layout sequences (the ROM's single-player maximum).</summary>
@@ -71,7 +80,8 @@ public static class GbSnakeProfile
         new(
             Id: GameId,
             DisplayName: "Game Boy Snake",
-            Description: "Pixel-only Game Boy Snake (MIT homebrew ROM) with 4-direction D-pad control and WRAM score/game-over detection.",
+            Description: "Pixel-only Game Boy Snake (MIT homebrew ROM) with 4-direction D-pad control " +
+                "and WRAM score/game-over detection.",
             ActionButtons:
             [
                 GameBoyButtons.Up,

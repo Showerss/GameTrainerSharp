@@ -195,7 +195,8 @@ public class V11SnakeCommandTests
 
     /// <summary>
     /// Creates a deterministic <see cref="FakeGameBoyCore"/> simulating a 3-step Snake episode:
-    /// step 1 eats apple 1 (score=1), step 2 eats apple 2 (score=2), step 3 dies (0xFFFF sentinel -> ReadWramState score=0, gameOver=true).
+    /// step 1 eats apple 1 (score=1), step 2 eats apple 2 (score=2), step 3 dies
+    /// (0xFFFF sentinel -> ReadWramState score=0, gameOver=true).
     /// </summary>
     private static IGameBoyCore CreateDeterministicSnakeFakeCore()
     {

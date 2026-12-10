@@ -34,7 +34,8 @@ public sealed class ModelVersionRowViewModel(ModelVersionEntry entry)
     public string Version => entry.Version;
     public string StageDisplay => entry.Modality.ToString();
     public string ModeDisplay => entry.Mode.ToString();
-    public string TaughtByDisplay => string.IsNullOrWhiteSpace(entry.ParentVersion) ? "(None - Scratch)" : entry.ParentVersion!;
+    public string TaughtByDisplay =>
+        string.IsNullOrWhiteSpace(entry.ParentVersion) ? "(None - Scratch)" : entry.ParentVersion!;
     public string GoalRateDisplay => $"{entry.FinalGoalRate * 100f:0.0}%";
     public string MeanRewardDisplay => $"{entry.FinalMeanReward:+0.00;-0.00}";
     public string EpisodesDisplay => entry.TotalEpisodes.ToString();
@@ -64,7 +65,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public static IReadOnlyList<IGameDescriptor> DefaultDescriptors { get; } =
         [.. BuiltInGames.All, .. GameBoyGames.All];
 
-    /// <summary>Initializes a new <see cref="DashboardViewModel"/> bound to the given catalog store and game descriptors.</summary>
+    /// <summary>
+    /// Initializes a new <see cref="DashboardViewModel"/> bound to the given catalog store and game descriptors.
+    /// </summary>
     public DashboardViewModel(
         ICatalogStore? store = null,
         IReadOnlyList<IGameDescriptor>? descriptors = null)
@@ -152,7 +155,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public string SelectedGameMetaSummary =>
         SelectedGame is null
             ? "Select or add a game from the left panel."
-            : $"Latest Model: {SelectedGame.LatestVersionBadge}   |   Last Updated: {SelectedGame.LastUpdatedDisplay}   |   Total Versions: {SelectedGame.Entry.Versions.Count}";
+            : $"Latest Model: {SelectedGame.LatestVersionBadge}   |   " +
+              $"Last Updated: {SelectedGame.LastUpdatedDisplay}   |   " +
+              $"Total Versions: {SelectedGame.Entry.Versions.Count}";
 
     public IReadOnlyList<EpisodeMetricPoint> SelectedVersionMetrics
     {

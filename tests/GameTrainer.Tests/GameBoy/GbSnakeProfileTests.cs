@@ -87,7 +87,8 @@ public sealed class GbSnakeProfileTests
         Assert.True(training.Count > 1);
         Assert.True(evaluation.Count > 1);
         Assert.True(
-            evaluation.First >= training.First + training.Count || training.First >= evaluation.First + evaluation.Count,
+            evaluation.First >= training.First + training.Count
+                || training.First >= evaluation.First + evaluation.Count,
             "Evaluation layouts must be held out from training layouts.");
     }
 
@@ -151,7 +152,8 @@ public sealed class GbSnakeProfileTests
         {
             LibretroGameBoyCore? core = null;
             var descriptor = new GbSnakeDescriptor(coreFactory: () => core = new LibretroGameBoyCore(corePath));
-            using var env = (GameBoyEnvironment)descriptor.CreateEnvironment(new Random(0), new StartLayoutRange(layout, 1));
+            using var env = (GameBoyEnvironment)descriptor.CreateEnvironment(
+                new Random(0), new StartLayoutRange(layout, 1));
 
             env.Reset();
 

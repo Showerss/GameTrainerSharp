@@ -36,7 +36,8 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
     /// <summary>
     /// Loads and initializes a native libretro Game Boy core from <paramref name="coreLibraryPath"/>.
     /// </summary>
-    /// <param name="coreLibraryPath">Filesystem path to the native libretro shared library (for example <c>sameboy_libretro.dll</c> or <c>sameboy_libretro.so</c>).</param>
+    /// <param name="coreLibraryPath">Filesystem path to the native libretro shared library
+    /// (for example <c>sameboy_libretro.dll</c> or <c>sameboy_libretro.so</c>).</param>
     public LibretroGameBoyCore(string coreLibraryPath)
     {
         _lease = LibretroInstanceLease.Acquire(coreLibraryPath);
@@ -165,7 +166,8 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
         if (!loaded)
         {
             throw ErrorDiagnostic.Annotate(
-                new InvalidOperationException($"Libretro core rejected the supplied Game Boy ROM ({romBytes.Length} bytes)."),
+                new InvalidOperationException(
+                    $"Libretro core rejected the supplied Game Boy ROM ({romBytes.Length} bytes)."),
                 ErrorCodes.GbRomInvalid,
                 ("corePath", _coreLibraryPath),
                 ("romLength", romBytes.Length));
@@ -215,7 +217,8 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
         if (ptr == IntPtr.Zero || size == 0 || size > int.MaxValue)
         {
             throw ErrorDiagnostic.Annotate(
-                new InvalidOperationException($"Libretro core returned invalid WRAM region (ptr=0x{ptr.ToInt64():X}, size={size})."),
+                new InvalidOperationException(
+                    $"Libretro core returned invalid WRAM region (ptr=0x{ptr.ToInt64():X}, size={size})."),
                 ErrorCodes.GbMemoryReadFailed,
                 ("corePath", _coreLibraryPath),
                 ("wramSize", (long)size));
@@ -294,7 +297,8 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
         if (!_gameLoaded || state.IsEmpty)
         {
             throw ErrorDiagnostic.Annotate(
-                new InvalidOperationException("Cannot restore save state when no ROM is loaded or state buffer is empty."),
+                new InvalidOperationException(
+                    "Cannot restore save state when no ROM is loaded or state buffer is empty."),
                 ErrorCodes.GbSaveStateFailed,
                 ("corePath", _coreLibraryPath),
                 ("operation", "load"),
@@ -318,7 +322,10 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
         }
     }
 
-    /// <summary>Unloads the active ROM, deinitializes the libretro core, frees the native library, and releases the instance guard.</summary>
+    /// <summary>
+    /// Unloads the active ROM, deinitializes the libretro core, frees the native library, and releases the
+    /// instance guard.
+    /// </summary>
     public void Dispose()
     {
         if (_disposed)

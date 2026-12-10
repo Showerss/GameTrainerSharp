@@ -104,12 +104,14 @@ public sealed class ImprovementChartControl : Control
 
         // Draw X-axis labels
         DrawText(context, "Ep 0", new Point(plotRect.Left, plotRect.Bottom + 6), Brushes.LightGreen, 10);
-        DrawText(context, $"Ep {maxEpisode}", new Point(plotRect.Right - 42, plotRect.Bottom + 6), Brushes.LightGreen, 10);
+        DrawText(
+            context, $"Ep {maxEpisode}", new Point(plotRect.Right - 42, plotRect.Bottom + 6), Brushes.LightGreen, 10);
 
         // Plot parent goal rate curve if present
         if (_parentMetrics.Count > 0)
         {
-            DrawCurve(context, plotRect, _parentMetrics, maxEpisode, p => Math.Clamp(p.GoalRate, 0f, 1f), ParentGoalRatePen);
+            DrawCurve(
+                context, plotRect, _parentMetrics, maxEpisode, p => Math.Clamp(p.GoalRate, 0f, 1f), ParentGoalRatePen);
         }
 
         // Plot selected model reward curve (mapped from -0.5..1.0 into 0..1)

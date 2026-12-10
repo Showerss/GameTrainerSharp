@@ -38,7 +38,9 @@ public static class V1Command
     private sealed record ReplayEpisode(int Seed, int EvaluationSeed, int Episode, int StartRow,
         int StartCol, string CheckpointPath, bool Won, bool Truncated, IReadOnlyList<ReplayFrame> Frames);
 
-    /// <summary>Returns zero for qualification, two for a completed below-target run, or propagates an operational failure.</summary>
+    /// <summary>
+    /// Returns zero for qualification, two for a completed below-target run, or propagates an operational failure.
+    /// </summary>
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
         var options = ParseOptions(args);
@@ -46,14 +48,16 @@ public static class V1Command
         var benchmarkDirectory = Path.Combine(options.CatalogDirectory, "benchmarks", options.Version);
         RequireAbsent(benchmarkDirectory);
         for (var seed = 1; seed <= SeedCount; seed++)
-            RequireAbsent(Path.Combine(options.CatalogDirectory, "runs", descriptor.Id, $"{options.Version}-seed-{seed}"));
+            RequireAbsent(Path.Combine(
+                options.CatalogDirectory, "runs", descriptor.Id, $"{options.Version}-seed-{seed}"));
 
         var store = new CatalogStore(options.CatalogDirectory);
         var existing = store.GetGame(descriptor.Id);
         for (var seed = 1; seed <= SeedCount; seed++)
         {
             if (existing?.Versions.Any(version =>
-                    string.Equals(version.Version, $"{options.Version}-seed-{seed}", StringComparison.OrdinalIgnoreCase)) == true)
+                    string.Equals(
+                        version.Version, $"{options.Version}-seed-{seed}", StringComparison.OrdinalIgnoreCase)) == true)
                 throw AlreadyExists($"{options.Version}-seed-{seed}");
         }
 
@@ -68,7 +72,8 @@ public static class V1Command
         var results = new List<SeedResult>();
         var replay = new List<ReplayEpisode>();
         var report = new Report(options.Version, descriptor.Id, "Running", false, TargetGoalRate,
-            null, null, SeedCount, EvaluationEpisodes, 1, System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+            null, null, SeedCount, EvaluationEpisodes, 1,
+            System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
             config, []);
         WriteReport(reportPath, report);
         var originalThreads = get_num_threads();
@@ -102,7 +107,9 @@ public static class V1Command
                         {
                             store.AppendMetricPoint(descriptor.Id, version, metric);
                             if (metric.Episode % 100 == 0 || metric.Episode == config.TotalEpisodes)
-                                output.WriteLine($"  Seed {seed}: episode {metric.Episode}/{config.TotalEpisodes}, rollout goals {metric.GoalRate:P1}");
+                                output.WriteLine(
+                                    $"  Seed {seed}: episode {metric.Episode}/{config.TotalEpisodes}, " +
+                                    $"rollout goals {metric.GoalRate:P1}");
                         },
                         onLog: line => store.AppendLogLine(descriptor.Id, version, line));
                     student.SaveWeights(checkpointPath);
@@ -118,7 +125,8 @@ public static class V1Command
                         seed == 1 ? replay : null, seed);
                 }
                 var baseline = Evaluate(null, evaluationSeed, baselineActionSeed, "", null);
-                results.Add(new SeedResult(seed, environmentSeed, actionSeed, evaluationSeed, evaluationActionSeed, baselineActionSeed,
+                results.Add(new SeedResult(
+                    seed, environmentSeed, actionSeed, evaluationSeed, evaluationActionSeed, baselineActionSeed,
                     version, checkpointPath, trainingSeconds, timer.Elapsed.TotalSeconds, evaluation, baseline));
 
                 var (weightsRel, metricsRel, logRel) = CatalogStore.GetRelativeRunPaths(descriptor.Id, version);
@@ -126,12 +134,15 @@ public static class V1Command
                     version, TrainingModality.Visual, GenerationalMode.Scratch, null, DateTimeOffset.UtcNow,
                     evaluation.MeanReward, evaluation.GoalRate, config.TotalEpisodes, weightsRel, metricsRel, logRel));
                 store.AppendLogLine(descriptor.Id, version,
-                    $"Saved checkpoint evaluation: {evaluation.Wins}/{EvaluationEpisodes} goals ({evaluation.GoalRate:P2}); evaluation seed {evaluationSeed}.");
+                    $"Saved checkpoint evaluation: {evaluation.Wins}/{EvaluationEpisodes} goals " +
+                    $"({evaluation.GoalRate:P2}); evaluation seed {evaluationSeed}.");
                 report = report with { Runs = results.ToArray() };
                 WriteReport(reportPath, report);
                 if (seed == 1)
                     WritePlayback(playbackPath, options.Version, replay);
-                output.WriteLine($"Seed {seed}: reloaded model {evaluation.GoalRate:P2}, random {baseline.GoalRate:P2}; training {trainingSeconds:0.0}s.");
+                output.WriteLine(
+                    $"Seed {seed}: reloaded model {evaluation.GoalRate:P2}, random {baseline.GoalRate:P2}; " +
+                    $"training {trainingSeconds:0.0}s.");
             }
 
             var aggregate = results.Average(result => result.Evaluation.GoalRate);
@@ -145,14 +156,17 @@ public static class V1Command
                 RandomGoalRate = randomRate
             };
             WriteReport(reportPath, report);
-            output.WriteLine($"{(passed ? "PASS" : "NOT QUALIFIED")}: five-seed saved-model goal rate {aggregate:P2}; random {randomRate:P2}.");
+            output.WriteLine(
+                $"{(passed ? "PASS" : "NOT QUALIFIED")}: five-seed saved-model goal rate {aggregate:P2}; " +
+                $"random {randomRate:P2}.");
             output.WriteLine($"Report: {reportPath}");
             output.WriteLine($"Watch:  {playbackPath}");
             return passed ? 0 : 2;
         }
         catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
         {
-            ErrorDiagnostic.Annotate(exception, null, ("benchmarkVersion", options.Version), ("trainingSeed", activeSeed));
+            ErrorDiagnostic.Annotate(
+                exception, null, ("benchmarkVersion", options.Version), ("trainingSeed", activeSeed));
             try
             {
                 WriteReport(reportPath, report with { Status = "Failed", Failure = ErrorDiagnostic.Format(exception) });
@@ -195,12 +209,14 @@ public static class V1Command
 
     private static ArgumentException InvalidOption(string option) =>
         ErrorDiagnostic.Annotate(new ArgumentException(
-            $"Invalid v1 option '{option}'. Use --version <unique-name>, --episodes <positive-count>, --catalog <directory>."),
+            $"Invalid v1 option '{option}'. Use --version <unique-name>, --episodes <positive-count>, " +
+            "--catalog <directory>."),
             ErrorCodes.CliInvalidOption, ("option", option));
 
     private static InvalidOperationException AlreadyExists(string path) =>
         ErrorDiagnostic.Annotate(new InvalidOperationException(
-            $"Benchmark or model run already exists: '{path}'. Choose a new --version; existing evidence is never overwritten."),
+            $"Benchmark or model run already exists: '{path}'. " +
+            "Choose a new --version; existing evidence is never overwritten."),
             ErrorCodes.BenchmarkAlreadyExists, ("path", path));
 
     private static void RequireAbsent(string path)
@@ -305,8 +321,10 @@ public static class V1Command
               <meta name="viewport" content="width=device-width,initial-scale=1">
               <title>GameTrainerSharp - {{title}} playback</title>
               <style>
-                body { font: 16px system-ui,sans-serif; background:#d4d0c8; color:#111; max-width:760px; margin:32px auto; padding:16px; }
-                canvas { width:360px; max-width:100%; height:auto; image-rendering:pixelated; background:#000; border:3px inset #eee; }
+                body { font: 16px system-ui,sans-serif; background:#d4d0c8; color:#111;
+                  max-width:760px; margin:32px auto; padding:16px; }
+                canvas { width:360px; max-width:100%; height:auto; image-rendering:pixelated;
+                  background:#000; border:3px inset #eee; }
                 button,select { font:inherit; margin:8px 8px 8px 0; padding:6px 12px; }
                 #identity { overflow-wrap:anywhere; font-size:13px; } #status { font-weight:bold; }
               </style>
@@ -329,7 +347,8 @@ public static class V1Command
                 episodes.forEach((episode,index) => {
                   const option = document.createElement('option');
                   option.value = index;
-                  option.textContent = `Episode ${episode.episode}: (${episode.startRow},${episode.startCol}) - ${episode.won ? 'Goal' : 'Truncated'}`;
+                  option.textContent = `Episode ${episode.episode}: (${episode.startRow},${episode.startCol}) - `
+                    + `${episode.won ? 'Goal' : 'Truncated'}`;
                   selector.appendChild(option);
                 });
                 function stop() { clearTimeout(timer); timer = null; play.textContent = 'Play'; }
@@ -337,13 +356,18 @@ public static class V1Command
                   const episode = episodes[Number(selector.value)], frame = episode.frames[frameIndex];
                   const rgb = atob(frame.rgb), image = context.createImageData(20,20);
                   for (let pixel = 0; pixel < 400; pixel++) {
-                    for (let channel = 0; channel < 3; channel++) image.data[pixel*4+channel] = rgb.charCodeAt(pixel*3+channel);
+                    for (let channel = 0; channel < 3; channel++)
+                      image.data[pixel*4+channel] = rgb.charCodeAt(pixel*3+channel);
                     image.data[pixel*4+3] = 255;
                   }
                   context.putImageData(image,0,0);
-                  const outcome = frameIndex === episode.frames.length-1 ? (episode.won ? ' - GOAL' : ' - TRUNCATED') : '';
-                  document.getElementById('status').textContent = `Step ${frame.step}: ${frame.actionName}; reward ${frame.reward}${outcome}`;
-                  document.getElementById('identity').textContent = `Training seed ${episode.seed}; evaluation seed ${episode.evaluationSeed}; checkpoint: ${episode.checkpointPath}`;
+                  const outcome = frameIndex === episode.frames.length-1
+                    ? (episode.won ? ' - GOAL' : ' - TRUNCATED')
+                    : '';
+                  document.getElementById('status').textContent =
+                    `Step ${frame.step}: ${frame.actionName}; reward ${frame.reward}${outcome}`;
+                  document.getElementById('identity').textContent = `Training seed ${episode.seed}; `
+                    + `evaluation seed ${episode.evaluationSeed}; checkpoint: ${episode.checkpointPath}`;
                 }
                 function advance() {
                   const episode = episodes[Number(selector.value)];

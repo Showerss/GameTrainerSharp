@@ -14,7 +14,8 @@ public sealed record BootStep(GameBoyButtons Buttons, int Frames);
 /// </summary>
 /// <param name="Score">Current cumulative score (for example, apples eaten in Snake).</param>
 /// <param name="IsGameOver">Whether the game has entered a terminal game-over state.</param>
-/// <param name="VectorFeatures">Optional custom vector observation features; when <see langword="null"/>, a default summary vector is produced.</param>
+/// <param name="VectorFeatures">Optional custom vector observation features; when <see langword="null"/>,
+/// a default summary vector is produced.</param>
 public sealed record GameBoyRamState(int Score, bool IsGameOver, float[]? VectorFeatures = null);
 
 /// <summary>
@@ -40,22 +41,29 @@ public readonly record struct StartLayoutRange(int First, int Count)
 /// <param name="ActionButtons">Discrete action index to Game Boy joypad button mapping.</param>
 /// <param name="ActionNames">Human-readable names matching <paramref name="ActionButtons"/>.</param>
 /// <param name="FrameSkip">Total emulated frames advanced per environment step.</param>
-/// <param name="ActionHoldFrames">Number of frames within <paramref name="FrameSkip"/> to hold the chosen action button before releasing.</param>
-/// <param name="MaxJitterFrames">Maximum random no-op frames stepped after restoring the gameplay-start save state to diversify RNG.</param>
+/// <param name="ActionHoldFrames">Number of frames within <paramref name="FrameSkip"/> to hold the chosen
+/// action button before releasing.</param>
+/// <param name="MaxJitterFrames">Maximum random no-op frames stepped after restoring the gameplay-start
+/// save state to diversify RNG.</param>
 /// <param name="MaxSteps">Maximum steps per episode before truncation.</param>
 /// <param name="StarvationLimit">Maximum consecutive steps without a score increase before truncation.</param>
 /// <param name="AppleReward">Reward granted per unit of positive score delta.</param>
-/// <param name="DeathPenalty">Reward adjustment applied when <see cref="GameBoyRamState.IsGameOver"/> becomes <see langword="true"/>.</param>
+/// <param name="DeathPenalty">Reward adjustment applied when <see cref="GameBoyRamState.IsGameOver"/> becomes
+/// <see langword="true"/>.</param>
 /// <param name="StepPenalty">Per-step reward adjustment applied on every step.</param>
 /// <param name="BootSequence">Sequence of button presses and waits executed once after ROM load. Without a
-/// <paramref name="GameplayStartSequence"/> it must end in active gameplay; otherwise it ends on the pre-gameplay screen.</param>
-/// <param name="ReadState">Pure function that decodes <see cref="GameBoyRamState"/> from the emulator's WRAM slice.</param>
+/// <paramref name="GameplayStartSequence"/> it must end in active gameplay; otherwise it ends on the
+/// pre-gameplay screen.</param>
+/// <param name="ReadState">Pure function that decodes <see cref="GameBoyRamState"/> from the emulator's
+/// WRAM slice.</param>
 /// <param name="GameplayStartSequence">Optional presses that enter active gameplay from the pre-gameplay screen;
 /// <see langword="null"/> means <paramref name="BootSequence"/> already ends in gameplay.</param>
-/// <param name="LayoutAdvanceSequence">Optional presses that switch the pre-gameplay screen to the next randomized layout
-/// (for example, a fresh food arrangement); <see langword="null"/> means the game has a single start layout.</param>
-/// <param name="PixelIntensity">Optional per-pixel RGB to <c>[0, 1]</c> intensity mapping used when downsampling frames,
-/// letting a game keep colors that share a luminance (for example, red food and yellow walls) distinguishable;
+/// <param name="LayoutAdvanceSequence">Optional presses that switch the pre-gameplay screen to the next
+/// randomized layout (for example, a fresh food arrangement); <see langword="null"/> means the game has a
+/// single start layout.</param>
+/// <param name="PixelIntensity">Optional per-pixel RGB to <c>[0, 1]</c> intensity mapping used when
+/// downsampling frames, letting a game keep colors that share a luminance (for example, red food and
+/// yellow walls) distinguishable;
 /// <see langword="null"/> uses Rec.601 luminance.</param>
 public sealed record GameBoyGameProfile(
     string Id,
@@ -81,7 +89,8 @@ public sealed record GameBoyGameProfile(
     public bool SupportsMultipleLayouts => LayoutAdvanceSequence is { Count: > 0 };
 
     /// <summary>
-    /// Builds the static <see cref="EnvironmentSpec"/> for this profile using the given visual preprocessing dimensions.
+    /// Builds the static <see cref="EnvironmentSpec"/> for this profile using the given visual
+    /// preprocessing dimensions.
     /// </summary>
     /// <param name="stackSize">Number of consecutive grayscale frames stacked as channels (default 4).</param>
     /// <param name="visualWidth">Downsampled visual observation width in pixels (default 40).</param>

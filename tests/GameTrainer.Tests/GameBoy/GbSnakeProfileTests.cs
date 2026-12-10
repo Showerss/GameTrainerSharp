@@ -170,6 +170,36 @@ public sealed class GbSnakeProfileTests
     }
 
     [Fact]
+    public void GbSnakeRealCore_ResetRestoresTheInitialFramebuffer()
+    {
+        var corePath = GbSnakeDescriptor.ResolveDefaultCorePath();
+        var romPath = GbSnakeDescriptor.ResolveDefaultRomPath();
+        if (!File.Exists(corePath) || !File.Exists(romPath))
+        {
+            return;
+        }
+
+        LibretroGameBoyCore? core = null;
+        var descriptor = new GbSnakeDescriptor(
+            romPath,
+            corePath,
+            coreFactory: () => core = new LibretroGameBoyCore(corePath));
+        using var env = (GameBoyEnvironment)descriptor.CreateEnvironment(new Random(1), new StartLayoutRange(0, 1));
+
+        env.Reset();
+        var initialFrame = env.LastRawRgb24Frame.ToArray();
+
+        for (var frame = 0; frame < 60; frame++)
+        {
+            core!.StepFrame();
+        }
+
+        env.Reset();
+
+        Assert.Equal(initialFrame, env.LastRawRgb24Frame);
+    }
+
+    [Fact]
     public void GbSnakeDescriptor_ThrowsGbRomInvalid_WhenRomPathMissingOrCorrupt()
     {
         var missingPath = Path.Combine(

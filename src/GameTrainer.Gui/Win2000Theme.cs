@@ -35,6 +35,40 @@ public static class Win2000Theme
     public static readonly FontFamily ClassicFont = new("Tahoma, Microsoft Sans Serif, Segoe UI, sans-serif");
     public static readonly FontFamily MonospaceFont = new("Lucida Console, Consolas, monospace");
 
+    public const double BaseFontSize = 12;
+
+    /// <summary>Creates a themed text block; defaults to the classic 12pt font and text brush.</summary>
+    public static TextBlock CreateText(
+        string? text = null,
+        double size = BaseFontSize,
+        FontWeight weight = FontWeight.Normal,
+        IBrush? foreground = null,
+        FontFamily? font = null,
+        Thickness? margin = null)
+    {
+        var block = new TextBlock
+        {
+            Text = text,
+            FontFamily = font ?? ClassicFont,
+            FontSize = size,
+            FontWeight = weight
+        };
+        if (foreground is not null)
+            block.Foreground = foreground;
+        if (margin is { } m)
+            block.Margin = m;
+        return block;
+    }
+
+    /// <summary>Creates a themed list box on the white window background.</summary>
+    public static ListBox CreateListBox(FontFamily? font = null) => new()
+    {
+        Background = WindowBrush,
+        Foreground = TextBrush,
+        FontFamily = font ?? ClassicFont,
+        FontSize = BaseFontSize
+    };
+
     /// <summary>
     /// Creates a classic 2px 3D raised Windows 2000 panel (white top-left, dark bottom-right).
     /// </summary>
@@ -80,17 +114,12 @@ public static class Win2000Theme
     /// </summary>
     public static Button CreateButton(string text, Action onClick)
     {
+        var label = CreateText(text, foreground: TextBrush);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        label.VerticalAlignment = VerticalAlignment.Center;
         var button = new Button
         {
-            Content = new TextBlock
-            {
-                Text = text,
-                FontFamily = ClassicFont,
-                FontSize = 12,
-                Foreground = TextBrush,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            },
+            Content = label,
             Background = FaceBrush,
             BorderBrush = DarkShadowBrush,
             BorderThickness = new Thickness(1, 1, 2, 2),

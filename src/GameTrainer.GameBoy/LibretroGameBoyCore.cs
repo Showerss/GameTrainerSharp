@@ -258,7 +258,7 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
         }
 
         var size = _native.SerializeSize();
-        if (size == 0 || size > int.MaxValue)
+        if (size == 0 || size > (nuint)(int.MaxValue - FramebufferByteCount))
         {
             throw ErrorDiagnostic.Annotate(
                 new InvalidOperationException($"Libretro core reported invalid save-state size ({size} bytes)."),
@@ -268,7 +268,8 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
                 ("stateSize", (long)size));
         }
 
-        var buffer = new byte[(int)size];
+        var nativeStateSize = (int)size;
+        var buffer = new byte[nativeStateSize + FramebufferByteCount];
         bool ok;
         fixed (byte* ptr = buffer)
         {
@@ -285,6 +286,7 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
                 ("stateSize", (long)size));
         }
 
+        _framebufferRgb24.CopyTo(buffer, nativeStateSize);
         return buffer;
     }
 
@@ -305,10 +307,24 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
                 ("stateLength", state.Length));
         }
 
+        var nativeStateSize = _native.SerializeSize();
+        if (nativeStateSize == 0 ||
+            nativeStateSize > (nuint)(int.MaxValue - FramebufferByteCount) ||
+            state.Length != (int)nativeStateSize + FramebufferByteCount)
+        {
+            throw ErrorDiagnostic.Annotate(
+                new InvalidOperationException($"Libretro save state has an invalid size ({state.Length} bytes)."),
+                ErrorCodes.GbSaveStateFailed,
+                ("corePath", _coreLibraryPath),
+                ("operation", "load"),
+                ("stateLength", state.Length),
+                ("stateSize", (long)nativeStateSize));
+        }
+
         bool ok;
         fixed (byte* ptr = state)
         {
-            ok = _native.Unserialize((IntPtr)ptr, (nuint)state.Length);
+            ok = _native.Unserialize((IntPtr)ptr, nativeStateSize);
         }
 
         if (!ok)
@@ -320,6 +336,8 @@ public sealed class LibretroGameBoyCore : IGameBoyCore
                 ("operation", "load"),
                 ("stateLength", state.Length));
         }
+
+        state.Slice((int)nativeStateSize, FramebufferByteCount).CopyTo(_framebufferRgb24);
     }
 
     /// <summary>

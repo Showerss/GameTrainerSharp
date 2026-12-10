@@ -2,6 +2,7 @@ using GameTrainer.Brain;
 using GameTrainer.Core;
 using GameTrainer.Core.Catalog;
 using GameTrainer.Core.Diagnostics;
+using GameTrainer.GameBoy.Snake;
 using GameTrainer.Games.GridWorld;
 
 namespace GameTrainer.Runner;
@@ -14,11 +15,20 @@ public sealed record RunnerOptions(
     GenerationalMode Mode,
     string? ParentVersion,
     int Episodes,
-    string? CatalogDirectory);
+    string? CatalogDirectory,
+    string? RomPath = null,
+    string? CorePath = null);
 
 /// <summary>Command entry point with the same console output as the executable.</summary>
 public static class RunnerCommand
 {
+    /// <summary>Gets all built-in and Game Boy game descriptors recognized by the CLI runner.</summary>
+    public static IReadOnlyList<IGameDescriptor> AllDescriptors { get; } =
+        [.. BuiltInGames.All, .. GameBoyGames.All];
+
+    /// <summary>
+    /// Runs the CLI command, returning 0 on success, 2 on unqualified benchmark, or 1 on operational failure.
+    /// </summary>
     public static int Run(string[] args, TextWriter? output = null, TextWriter? error = null)
     {
         output ??= Console.Out;
@@ -30,6 +40,8 @@ public static class RunnerCommand
         {
             if (args.Length > 0 && args[0] == "v1")
                 return V1Command.Run(args[1..], output, error);
+            if (args.Length > 0 && args[0] == "v1.1")
+                return V11SnakeCommand.Run(args[1..], output, error);
             if (args is ["baseline"] or ["gridworld-vision"])
                 RunRandomBaseline(args[0], output);
             else
@@ -63,6 +75,7 @@ public static class RunnerCommand
         }
     }
 
+    /// <summary>Parses and validates training CLI arguments without creating files or policies.</summary>
     public static RunnerOptions ParseOptions(string[] args)
     {
         var gameId = GetOption(args, "--game") ?? "gridworld";
@@ -72,6 +85,8 @@ public static class RunnerCommand
         var parentVersion = GetOption(args, "--parent");
         var episodesValue = GetOption(args, "--episodes");
         var catalogDirectory = GetOption(args, "--catalog");
+        var romPath = GetOption(args, "--rom");
+        var corePath = GetOption(args, "--core");
 
         if (!Enum.TryParse<TrainingModality>(modalityValue, true, out var modality) || !Enum.IsDefined(modality))
             throw InvalidOption("--modality", modalityValue);
@@ -83,31 +98,45 @@ public static class RunnerCommand
             (!int.TryParse(episodesValue, out episodes) || episodes <= 0))
             throw InvalidOption("--episodes", episodesValue);
 
-        if (BuiltInGames.FindById(gameId) is null)
+        if (FindDescriptor(gameId) is null)
             throw ErrorDiagnostic.Annotate(
                 new InvalidOperationException(
-                    $"Unknown game '{gameId}'. Available games: {string.Join(", ", BuiltInGames.All.Select(g => g.Id))}"),
+                    $"Unknown game '{gameId}'. Available games: {string.Join(", ", AllDescriptors.Select(g => g.Id))}"),
                 ErrorCodes.CliUnknownGame, ("gameId", gameId));
         if (parentVersion is not null && string.IsNullOrWhiteSpace(parentVersion))
             throw InvalidOption("--parent", parentVersion);
+        if (romPath is not null && string.IsNullOrWhiteSpace(romPath))
+            throw InvalidOption("--rom", romPath);
+        if (corePath is not null && string.IsNullOrWhiteSpace(corePath))
+            throw InvalidOption("--core", corePath);
         if (mode is GenerationalMode.Coach or GenerationalMode.CoachAndCopyHead && parentVersion is null)
             throw ErrorDiagnostic.Annotate(
                 new InvalidOperationException($"A parent model version is required for {mode} mode."),
                 ErrorCodes.ModelParentNotFound, ("gameId", gameId), ("mode", mode));
 
-        return new RunnerOptions(gameId, version, modality, mode, parentVersion, episodes, catalogDirectory);
+        return new RunnerOptions(
+            gameId, version, modality, mode, parentVersion, episodes, catalogDirectory, romPath, corePath);
     }
 
-    private static void RunTraining(RunnerOptions options, CatalogStore store, TextWriter output, Action markLogInitialized)
+    private static IGameDescriptor? FindDescriptor(string gameId, string? romPath = null, string? corePath = null)
     {
-        var (gameId, version, modality, mode, parentVersion, episodes, _) = options;
-        var descriptor = BuiltInGames.FindById(gameId)!;
+        if (string.Equals(gameId, GbSnakeProfile.GameId, StringComparison.OrdinalIgnoreCase))
+            return new GbSnakeDescriptor(romPath: romPath, corePath: corePath);
+        return AllDescriptors.FirstOrDefault(g => string.Equals(g.Id, gameId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void RunTraining(
+        RunnerOptions options, CatalogStore store, TextWriter output, Action markLogInitialized)
+    {
+        var (gameId, version, modality, mode, parentVersion, episodes, _, romPath, corePath) = options;
+        var descriptor = FindDescriptor(gameId, romPath, corePath)!;
         using var parentPolicy = LoadParentPolicy(store, descriptor, parentVersion);
         store.RegisterGame(descriptor);
 
         using (var studentPolicy = new ModularPolicy(descriptor.Spec, modality))
         {
             var env = descriptor.CreateEnvironment();
+            using var disposableEnv = env as IDisposable;
             var trainer = new GenerationalPpoTrainer();
             var config = new TrainingConfig(
                 TotalEpisodes: episodes,
@@ -120,7 +149,8 @@ public static class RunnerCommand
             output.WriteLine($"=== GameTrainer.Runner: {descriptor.DisplayName} ({descriptor.Id}) ===");
             output.WriteLine($"  Version  : {version}");
             output.WriteLine($"  Modality : {modality}");
-            output.WriteLine($"  Mode     : {mode}" + (parentVersion is not null ? $" (Taught by {parentVersion})" : ""));
+            output.WriteLine(
+                $"  Mode     : {mode}" + (parentVersion is not null ? $" (Taught by {parentVersion})" : ""));
             output.WriteLine($"  Episodes : {episodes}");
             output.WriteLine($"  Catalog  : {store.RootDirectory}");
 
@@ -163,7 +193,8 @@ public static class RunnerCommand
         }
     }
 
-    private static ModularPolicy? LoadParentPolicy(CatalogStore store, IGameDescriptor descriptor, string? parentVersion)
+    private static ModularPolicy? LoadParentPolicy(
+        CatalogStore store, IGameDescriptor descriptor, string? parentVersion)
     {
         if (parentVersion is null) return null;
         var parentMeta = store.GetGame(descriptor.Id)?.Versions.FirstOrDefault(version =>

@@ -27,7 +27,8 @@ public sealed class App : Application
                 var store = new CatalogStore(directory);
                 // Refresh recovers inside the dashboard; preflight rejects an unreadable startup catalog.
                 store.GetGames();
-                desktop.MainWindow = new MainWindow(new DashboardViewModel(store));
+                desktop.MainWindow = new MainWindow(
+                    new DashboardViewModel(store, DashboardViewModel.DefaultDescriptors));
             }
             catch (Exception exception) when (ErrorDiagnostic.IsOperational(exception))
             {

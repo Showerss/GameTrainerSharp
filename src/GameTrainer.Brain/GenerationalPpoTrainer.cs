@@ -9,6 +9,22 @@ namespace GameTrainer.Brain;
 /// <summary>
 /// Hyperparameters for <see cref="GenerationalPpoTrainer"/>.
 /// </summary>
+/// <param name="TotalEpisodes">Total training episodes to run.</param>
+/// <param name="BatchEpisodes">Number of episodes collected per PPO update.</param>
+/// <param name="UpdateEpochs">Number of optimization passes per PPO batch.</param>
+/// <param name="LearningRate">Adam optimizer learning rate.</param>
+/// <param name="Gamma">Discount factor for future rewards.</param>
+/// <param name="ClipEpsilon">PPO ratio clipping range.</param>
+/// <param name="ValueLossCoeff">Weight on critic mean-squared-error loss.</param>
+/// <param name="EntropyCoeff">Weight on policy entropy bonus.</param>
+/// <param name="InitialDistillationWeight">Starting weight on parent distillation loss.</param>
+/// <param name="DistillationWarmupEpisodes">Episodes over which distillation weight decays to zero.</param>
+/// <param name="GaeLambda">Generalized Advantage Estimation lambda in (0, 1];
+/// 1.0 preserves v1.0 Monte-Carlo returns.</param>
+/// <param name="MinibatchSize">Minibatch size per PPO update step; 0 uses full-batch updates (v1.0 default).</param>
+/// <param name="MaxGradNorm">Maximum L2 norm for gradient clipping; 0 disables clipping (v1.0 default).</param>
+/// <param name="FinalEvaluationEpisodes">Number of post-training evaluation episodes;
+/// 0 skips redundant evaluation.</param>
 public sealed record TrainingConfig(
     int TotalEpisodes = 200,
     int BatchEpisodes = 10,
@@ -19,7 +35,11 @@ public sealed record TrainingConfig(
     float ValueLossCoeff = 0.5f,
     float EntropyCoeff = 0.01f,
     float InitialDistillationWeight = 1.0f,
-    int DistillationWarmupEpisodes = 120);
+    int DistillationWarmupEpisodes = 120,
+    float GaeLambda = 1.0f,
+    int MinibatchSize = 0,
+    float MaxGradNorm = 0f,
+    int FinalEvaluationEpisodes = 50);
 
 /// <summary>
 /// Summary result returned when a generational training run completes.
@@ -47,8 +67,13 @@ public sealed class GenerationalPpoTrainer
         float OldLogProb,
         float Value,
         float Reward,
+        bool Terminated,
         bool Done,
         float[]? ParentProbs);
+
+    private sealed record EpisodeTrajectory(
+        List<StepTransition> Steps,
+        float BootstrapValue);
 
     /// <summary>
     /// Trains with finite-value guards and enriches propagated failures with one-based
@@ -81,7 +106,9 @@ public sealed class GenerationalPpoTrainer
         {
             student.CopyDecisionHeadFrom(parent);
             onLog?.Invoke(
-                $"Transplanted DecisionHead weights (LatentDim={parent.LatentDim}, Actions={parent.Spec.ActionCount}) from parent ({parent.Modality}) to student ({student.Modality}).");
+                $"Transplanted DecisionHead weights (LatentDim={parent.LatentDim}, " +
+                $"Actions={parent.Spec.ActionCount}) from parent ({parent.Modality}) " +
+                $"to student ({student.Modality}).");
         }
 
         parent?.eval();
@@ -89,7 +116,7 @@ public sealed class GenerationalPpoTrainer
 
         using var optimizer = optim.Adam(student.parameters(), lr: config.LearningRate);
         var metrics = new List<EpisodeMetricPoint>();
-        var batchBuffer = new List<List<StepTransition>>();
+        var batchBuffer = new List<EpisodeTrajectory>();
         var batchRewards = new List<float>();
         var batchGoals = new List<int>();
 
@@ -103,7 +130,7 @@ public sealed class GenerationalPpoTrainer
             var batchStartEpisode = episode - batchBuffer.Count;
             try
             {
-                var rollout = CollectEpisode(env, student, parent, mode, rng, () => ++step);
+                var rollout = CollectEpisode(env, student, parent, mode, config, rng, () => ++step);
                 batchBuffer.Add(rollout.Trajectory);
                 batchRewards.Add(rollout.Reward);
                 batchGoals.Add(rollout.ReachedGoal ? 1 : 0);
@@ -117,7 +144,7 @@ public sealed class GenerationalPpoTrainer
                 stage = "update";
                 var lambda = ComputeDistillationWeight(mode, batchStartEpisode, config);
 
-                UpdatePolicy(student, optimizer, batchBuffer, config, lambda);
+                UpdatePolicy(student, optimizer, batchBuffer, config, lambda, rng);
 
                 var meanReward = batchRewards.Average();
                 var goalRate = (float)batchGoals.Average();
@@ -131,7 +158,8 @@ public sealed class GenerationalPpoTrainer
                 metrics.Add(metric);
                 onMetric?.Invoke(metric);
                 onLog?.Invoke(
-                    $"Episode {episode,4}/{config.TotalEpisodes}: MeanReward={meanReward:+0.00;-0.00}, GoalRate={goalRate * 100f:0.0}%, Lambda={lambda:0.00}");
+                    $"Episode {episode,4}/{config.TotalEpisodes}: MeanReward={meanReward:+0.00;-0.00}, " +
+                    $"GoalRate={goalRate * 100f:0.0}%, Lambda={lambda:0.00}");
 
                 batchBuffer.Clear();
                 batchRewards.Clear();
@@ -145,10 +173,15 @@ public sealed class GenerationalPpoTrainer
             }
         }
 
-        // A dedicated evaluation pass gives a clean summary score
-        var (finalMeanReward, finalGoalRate) = Evaluate(env, student, FinalEvaluationEpisodes, rng);
+        // Compute final evaluation over configured episodes (0 skips when caller evaluates separately)
+        var (finalMeanReward, finalGoalRate) = config.FinalEvaluationEpisodes > 0
+            ? Evaluate(env, student, episodes: config.FinalEvaluationEpisodes, rng)
+            : metrics.Count > 0
+                ? (metrics[^1].MeanReward, metrics[^1].GoalRate)
+                : (0f, 0f);
         onLog?.Invoke(
-            $"Finished training: FinalEval MeanReward={finalMeanReward:+0.00;-0.00}, GoalRate={finalGoalRate * 100f:0.0}%");
+            $"Finished training: FinalEval MeanReward={finalMeanReward:+0.00;-0.00}, " +
+            $"GoalRate={finalGoalRate * 100f:0.0}%");
 
         return new TrainingSummary(
             FinalMeanReward: finalMeanReward,
@@ -157,7 +190,7 @@ public sealed class GenerationalPpoTrainer
             Metrics: metrics);
     }
 
-    private sealed record Rollout(List<StepTransition> Trajectory, float Reward, bool ReachedGoal);
+    private sealed record Rollout(EpisodeTrajectory Trajectory, float Reward, bool ReachedGoal);
 
     // nextStep advances the caller's one-based step counter so failures report the failing step.
     private static Rollout CollectEpisode(
@@ -165,6 +198,7 @@ public sealed class GenerationalPpoTrainer
         ModularPolicy student,
         ModularPolicy? parent,
         GenerationalMode mode,
+        TrainingConfig config,
         Random rng,
         Func<int> nextStep)
     {
@@ -190,15 +224,26 @@ public sealed class GenerationalPpoTrainer
             FiniteValues.Require(outcome.Reward, "reward");
 
             trajectory.Add(new StepTransition(
-                obsFlat, actionIndex, logProb, value, outcome.Reward, outcome.Done, parentProbs));
+                obsFlat, actionIndex, logProb, value, outcome.Reward, outcome.Terminated, outcome.Done, parentProbs));
 
             episodeReward += outcome.Reward;
             FiniteValues.Require(episodeReward, "episodeReward");
-            reachedGoal |= outcome.Terminated;
+            reachedGoal |= outcome.IsGoal;
 
             if (outcome.Done)
             {
-                return new Rollout(trajectory, episodeReward, reachedGoal);
+                var bootstrapValue = 0f;
+                if (config.GaeLambda < 1.0f && outcome.Truncated && !outcome.Terminated)
+                {
+                    using var scope = NewDisposeScope();
+                    using var _ = no_grad();
+                    using var nextObs = student.CreateObservationTensor(env);
+                    var (_, nextValueTensor) = student.ForwardTensor(nextObs);
+                    bootstrapValue = nextValueTensor.ToSingle();
+                    FiniteValues.Require(bootstrapValue, "stateValue");
+                }
+
+                return new Rollout(new EpisodeTrajectory(trajectory, bootstrapValue), episodeReward, reachedGoal);
             }
         }
     }
@@ -235,19 +280,22 @@ public sealed class GenerationalPpoTrainer
             try
             {
                 env.Reset();
+                var reachedGoal = false;
                 while (true)
                 {
                     step++;
                     var probs = policy.GetActionProbabilities(env);
                     // Greedy/stochastic evaluation with slight exploration if tied
-                    var action = SelectEvaluationAction(probs, rng);
+                    var action = ModularPolicy.SampleCategorical(probs, rng);
                     var outcome = env.Step(action);
                     FiniteValues.Require(outcome.Reward, "reward");
                     totalReward += outcome.Reward;
                     FiniteValues.Require(totalReward, "evaluationReward");
-                    if (outcome.Terminated) goals++;
+                    if (outcome.IsGoal) reachedGoal = true;
                     if (outcome.Done) break;
                 }
+
+                if (reachedGoal) goals++;
             }
             catch (Exception exception) when (ErrorDiagnostic.AnnotateOperational(exception, null,
                 ("trainingStage", "evaluation"), ("trainingEpisode", ep + 1), ("trainingStep", step)))
@@ -277,29 +325,62 @@ public sealed class GenerationalPpoTrainer
     private static void UpdatePolicy(
         ModularPolicy student,
         optim.Optimizer optimizer,
-        List<List<StepTransition>> trajectories,
+        List<EpisodeTrajectory> trajectories,
         TrainingConfig config,
-        float distillationWeight)
+        float distillationWeight,
+        Random rng)
     {
         var allSteps = new List<StepTransition>();
         var allReturns = new List<float>();
         var allAdvantages = new List<float>();
 
-        foreach (var traj in trajectories)
+        foreach (var episodeTraj in trajectories)
         {
-            var runningReturn = 0f;
-            var returns = new float[traj.Count];
-            for (var t = traj.Count - 1; t >= 0; t--)
+            var traj = episodeTraj.Steps;
+            if (traj.Count == 0)
             {
-                runningReturn = traj[t].Reward + config.Gamma * runningReturn;
-                returns[t] = runningReturn;
+                continue;
             }
 
-            for (var t = 0; t < traj.Count; t++)
+            if (config.GaeLambda < 1.0f)
             {
-                allSteps.Add(traj[t]);
-                allReturns.Add(returns[t]);
-                allAdvantages.Add(returns[t] - traj[t].Value);
+                var advantages = new float[traj.Count];
+                var returns = new float[traj.Count];
+                var gae = 0f;
+                for (var t = traj.Count - 1; t >= 0; t--)
+                {
+                    var nextValue = t == traj.Count - 1
+                        ? (traj[t].Terminated ? 0f : episodeTraj.BootstrapValue)
+                        : traj[t + 1].Value;
+                    var delta = traj[t].Reward + config.Gamma * nextValue - traj[t].Value;
+                    gae = delta + config.Gamma * config.GaeLambda * gae;
+                    advantages[t] = gae;
+                    returns[t] = gae + traj[t].Value;
+                }
+
+                for (var t = 0; t < traj.Count; t++)
+                {
+                    allSteps.Add(traj[t]);
+                    allReturns.Add(returns[t]);
+                    allAdvantages.Add(advantages[t]);
+                }
+            }
+            else
+            {
+                var runningReturn = 0f;
+                var returns = new float[traj.Count];
+                for (var t = traj.Count - 1; t >= 0; t--)
+                {
+                    runningReturn = traj[t].Reward + config.Gamma * runningReturn;
+                    returns[t] = runningReturn;
+                }
+
+                for (var t = 0; t < traj.Count; t++)
+                {
+                    allSteps.Add(traj[t]);
+                    allReturns.Add(returns[t]);
+                    allAdvantages.Add(returns[t] - traj[t].Value);
+                }
             }
         }
 
@@ -319,6 +400,7 @@ public sealed class GenerationalPpoTrainer
         var flatObs = new float[count * obsStride];
         var actions = new long[count];
         var oldLogProbs = new float[count];
+        var returnsArray = allReturns.ToArray();
         var hasParent = distillationWeight > 0f && allSteps[0].ParentProbs is not null;
         var actionCount = student.Spec.ActionCount;
         var flatParentProbs = hasParent ? new float[count * actionCount] : null;
@@ -335,60 +417,124 @@ public sealed class GenerationalPpoTrainer
             }
         }
 
-        long[] obsShape = student.Modality == TrainingModality.Vector
-            ? [count, student.Spec.VectorObservationSize]
-            : [count, student.Spec.VisualChannels, student.Spec.VisualHeight, student.Spec.VisualWidth];
+        var useMinibatches = config.MinibatchSize > 0;
+        var batchSize = useMinibatches ? Math.Min(config.MinibatchSize, count) : count;
+        var indices = useMinibatches ? Enumerable.Range(0, count).ToArray() : null;
 
         for (var epoch = 0; epoch < config.UpdateEpochs; epoch++)
         {
             try
             {
-                using var scope = NewDisposeScope();
-
-                using var obsTensor = tensor(flatObs, obsShape, dtype: ScalarType.Float32);
-                using var actionsTensor = tensor(actions, [count, 1], dtype: ScalarType.Int64);
-                using var oldLogProbsTensor = tensor(oldLogProbs, [count], dtype: ScalarType.Float32);
-                using var returnsTensor = tensor(allReturns.ToArray(), [count], dtype: ScalarType.Float32);
-                using var advTensor = tensor(normalizedAdv, [count], dtype: ScalarType.Float32);
-
-                var (logits, values) = student.ForwardTensor(obsTensor);
-                using var logProbs = nn.functional.log_softmax(logits, dim: -1);
-                using var probs = nn.functional.softmax(logits, dim: -1);
-                FiniteValues.Require(probs, "probabilities");
-                FiniteValues.Require(values, "stateValue");
-
-                using var selectedLogProbs = logProbs.gather(dim: 1, index: actionsTensor).squeeze(1);
-                using var ratio = exp(selectedLogProbs - oldLogProbsTensor);
-                using var surr1 = ratio * advTensor;
-                using var surr2 = clamp(ratio, 1.0f - config.ClipEpsilon, 1.0f + config.ClipEpsilon) * advTensor;
-                using var policyLoss = -minimum(surr1, surr2).mean();
-
-                using var valuePred = values.squeeze(1);
-                using var valueLoss = nn.functional.mse_loss(valuePred, returnsTensor);
-                using var entropy = -(probs * logProbs).sum(dim: -1).mean();
-
-                using var baseLoss = policyLoss
-                    + config.ValueLossCoeff * valueLoss
-                    - config.EntropyCoeff * entropy;
-
-                Tensor totalLoss;
-                if (hasParent && flatParentProbs is not null)
+                if (indices is not null)
                 {
-                    using var parentProbsTensor = tensor(flatParentProbs, [count, actionCount], dtype: ScalarType.Float32);
-                    using var distillLoss = -(parentProbsTensor * logProbs).sum(dim: -1).mean();
-                    totalLoss = baseLoss + distillationWeight * distillLoss;
-                }
-                else
-                {
-                    totalLoss = baseLoss.alias();
+                    for (var i = indices.Length - 1; i > 0; i--)
+                    {
+                        var j = rng.Next(i + 1);
+                        (indices[i], indices[j]) = (indices[j], indices[i]);
+                    }
                 }
 
-                using (totalLoss)
+                for (var start = 0; start < count; start += batchSize)
                 {
-                    FiniteValues.Require(totalLoss.ToSingle(), "totalLoss");
-                    optimizer.zero_grad();
-                    totalLoss.backward();
-                    optimizer.step();
+                    var mbCount = Math.Min(batchSize, count - start);
+                    float[] mbFlatObs;
+                    long[] mbActions;
+                    float[] mbOldLogProbs;
+                    float[] mbReturns;
+                    float[] mbAdv;
+                    float[]? mbFlatParentProbs;
+
+                    if (indices is null)
+                    {
+                        mbFlatObs = flatObs;
+                        mbActions = actions;
+                        mbOldLogProbs = oldLogProbs;
+                        mbReturns = returnsArray;
+                        mbAdv = normalizedAdv;
+                        mbFlatParentProbs = flatParentProbs;
+                    }
+                    else
+                    {
+                        mbFlatObs = new float[mbCount * obsStride];
+                        mbActions = new long[mbCount];
+                        mbOldLogProbs = new float[mbCount];
+                        mbReturns = new float[mbCount];
+                        mbAdv = new float[mbCount];
+                        mbFlatParentProbs = hasParent ? new float[mbCount * actionCount] : null;
+
+                        for (var k = 0; k < mbCount; k++)
+                        {
+                            var idx = indices[start + k];
+                            Array.Copy(flatObs, idx * obsStride, mbFlatObs, k * obsStride, obsStride);
+                            mbActions[k] = actions[idx];
+                            mbOldLogProbs[k] = oldLogProbs[idx];
+                            mbReturns[k] = returnsArray[idx];
+                            mbAdv[k] = normalizedAdv[idx];
+                            if (mbFlatParentProbs is not null && flatParentProbs is not null)
+                            {
+                                Array.Copy(
+                                    flatParentProbs, idx * actionCount,
+                                    mbFlatParentProbs, k * actionCount, actionCount);
+                            }
+                        }
+                    }
+
+                    long[] obsShape = student.Modality == TrainingModality.Vector
+                        ? [mbCount, student.Spec.VectorObservationSize]
+                        : [mbCount, student.Spec.VisualChannels, student.Spec.VisualHeight, student.Spec.VisualWidth];
+
+                    using var scope = NewDisposeScope();
+
+                    using var obsTensor = tensor(mbFlatObs, obsShape, dtype: ScalarType.Float32);
+                    using var actionsTensor = tensor(mbActions, [mbCount, 1], dtype: ScalarType.Int64);
+                    using var oldLogProbsTensor = tensor(mbOldLogProbs, [mbCount], dtype: ScalarType.Float32);
+                    using var returnsTensor = tensor(mbReturns, [mbCount], dtype: ScalarType.Float32);
+                    using var advTensor = tensor(mbAdv, [mbCount], dtype: ScalarType.Float32);
+
+                    var (logits, values) = student.ForwardTensor(obsTensor);
+                    using var logProbs = nn.functional.log_softmax(logits, dim: -1);
+                    using var probs = nn.functional.softmax(logits, dim: -1);
+                    FiniteValues.Require(probs, "probabilities");
+                    FiniteValues.Require(values, "stateValue");
+
+                    using var selectedLogProbs = logProbs.gather(dim: 1, index: actionsTensor).squeeze(1);
+                    using var ratio = exp(selectedLogProbs - oldLogProbsTensor);
+                    using var surr1 = ratio * advTensor;
+                    using var surr2 = clamp(ratio, 1.0f - config.ClipEpsilon, 1.0f + config.ClipEpsilon) * advTensor;
+                    using var policyLoss = -minimum(surr1, surr2).mean();
+
+                    using var valuePred = values.squeeze(1);
+                    using var valueLoss = nn.functional.mse_loss(valuePred, returnsTensor);
+                    using var entropy = -(probs * logProbs).sum(dim: -1).mean();
+
+                    using var baseLoss = policyLoss
+                        + config.ValueLossCoeff * valueLoss
+                        - config.EntropyCoeff * entropy;
+
+                    Tensor totalLoss;
+                    if (hasParent && mbFlatParentProbs is not null)
+                    {
+                        using var parentProbsTensor = tensor(
+                            mbFlatParentProbs, [mbCount, actionCount], dtype: ScalarType.Float32);
+                        using var distillLoss = -(parentProbsTensor * logProbs).sum(dim: -1).mean();
+                        totalLoss = baseLoss + distillationWeight * distillLoss;
+                    }
+                    else
+                    {
+                        totalLoss = baseLoss.alias();
+                    }
+
+                    using (totalLoss)
+                    {
+                        FiniteValues.Require(totalLoss.ToSingle(), "totalLoss");
+                        optimizer.zero_grad();
+                        totalLoss.backward();
+                        if (config.MaxGradNorm > 0f)
+                        {
+                            nn.utils.clip_grad_norm_(student.parameters(), config.MaxGradNorm);
+                        }
+                        optimizer.step();
+                    }
                 }
             }
             catch (Exception exception) when (
@@ -399,26 +545,17 @@ public sealed class GenerationalPpoTrainer
         }
     }
 
-    private static int SelectEvaluationAction(float[] probs, Random rng)
-    {
-        var sample = (float)rng.NextDouble();
-        var cumulative = 0f;
-        for (var i = 0; i < probs.Length - 1; i++)
-        {
-            cumulative += probs[i];
-            if (sample <= cumulative)
-            {
-                return i;
-            }
-        }
-        return probs.Length - 1;
-    }
-
     private static void ValidateConfig(TrainingConfig config)
     {
         if (config.TotalEpisodes <= 0)
             throw new ArgumentOutOfRangeException(nameof(config), "TotalEpisodes must be positive.");
         if (config.BatchEpisodes <= 0)
             throw new ArgumentOutOfRangeException(nameof(config), "BatchEpisodes must be positive.");
+        if (!float.IsFinite(config.GaeLambda) || config.GaeLambda <= 0f || config.GaeLambda > 1f)
+            throw new ArgumentOutOfRangeException(nameof(config), "GaeLambda must be in (0, 1].");
+        if (config.MinibatchSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(config), "MinibatchSize must be non-negative.");
+        if (!float.IsFinite(config.MaxGradNorm) || config.MaxGradNorm < 0f)
+            throw new ArgumentOutOfRangeException(nameof(config), "MaxGradNorm must be non-negative.");
     }
 }

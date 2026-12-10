@@ -52,7 +52,9 @@ public class V1CommandTests
                 reloaded.LoadWeights(run.GetProperty("checkpointPath").GetString()!);
                 var environment = new GridWorldRandomDescriptor().CreateEnvironment(new Random(123));
                 environment.Reset();
-                Assert.All(reloaded.GetActionProbabilities(environment), probability => Assert.True(float.IsFinite(probability)));
+                Assert.All(
+                    reloaded.GetActionProbabilities(environment),
+                    probability => Assert.True(float.IsFinite(probability)));
             }
 
             var store = new CatalogStore(directory);

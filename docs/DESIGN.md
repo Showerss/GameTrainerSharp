@@ -1,11 +1,5 @@
 # GameTrainerSharp: Design Decisions
 
-> **Doc roles (read first):**
-> - `docs/design-plan.md` = architecture reference (projects, seams, generational learning).
-> - This file = project goals, locked decisions, and open questions.
-> - `docs/TURNOVER.md` = session handoff only (current state + next action).
->   Never contains decisions that aren't also recorded in the docs above.
-
 ## Current state of the repo
 - `GameTrainer.Core`: `IGameEnvironment` (discrete `int` actions, vector + visual observations on the same tick), `IGameDescriptor` (game discovery), `EnvironmentSpec`, `StepOutcome`, `VisualFrame`, and `CatalogStore` (persistent model/lineage store). The original `IEnvironment<TObs,TAct>` / `IPolicy` / `StepResult<TObs>` contracts remain for the random baselines.
 - `GameTrainer.Games`: GridWorld (pure rules, immutable `GridState`, spawners, vector + 3x20x20 visual renderer, descriptors).

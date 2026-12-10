@@ -1,0 +1,33 @@
+#-------------------------------------------------------------------------------#
+#               Qodana analysis is configured by qodana.yaml file               #
+#             https://www.jetbrains.com/help/qodana/qodana-yaml.html            #
+#-------------------------------------------------------------------------------#
+#################################################################################
+#              WARNING: Do not store sensitive information in this file,        #
+#               as its contents will be included in the Qodana report.          #
+#################################################################################
+version: "1.0"
+
+# Use the .NET linter (Rider engine) so C# / .slnx projects are actually analyzed
+linter: jetbrains/qodana-dotnet:2026.3
+
+dotnet:
+  solution: GameTrainerSharp.slnx
+
+# Full recommended C# inspection profile (code smells, redundancies, potential bugs, Roslyn analyzers)
+profile:
+  name: qodana.recommended
+
+# Additional code-smell inspections beyond the default recommended set
+include:
+  - name: DuplicatedCode
+  - name: UnusedMember.Global
+  - name: UnusedType.Global
+
+# Suppress line-wrap noise and non-source directories
+exclude:
+  - name: LongLine
+  - name: All
+    paths:
+      - .worktrees
+      - artifacts

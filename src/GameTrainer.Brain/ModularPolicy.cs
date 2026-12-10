@@ -274,7 +274,7 @@ public sealed class ModularPolicy : Module
         ErrorDiagnostic.Run(ErrorCodes.ModelLoadFailed, () => { load(path); }, ("path", path));
     }
 
-    private static int SampleCategorical(float[] probs, Random rng)
+    internal static int SampleCategorical(float[] probs, Random rng)
     {
         var sample = (float)rng.NextDouble();
         var cumulative = 0f;

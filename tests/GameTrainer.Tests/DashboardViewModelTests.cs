@@ -93,7 +93,8 @@ public class DashboardViewModelTests : IDisposable
         var store = new FailingCatalogStore(catalog);
         var vm = new DashboardViewModel(store, BuiltInGames.All);
         var descriptor = vm.SelectedDescriptorToAdd;
-        store.RegistrationFailure = ErrorDiagnostic.Annotate(new IOException("Catalog write failed."), ErrorCodes.CatalogWriteFailed);
+        store.RegistrationFailure = ErrorDiagnostic.Annotate(
+            new IOException("Catalog write failed."), ErrorCodes.CatalogWriteFailed);
 
         Assert.Null(vm.AddSelectedGame());
 
@@ -145,7 +146,8 @@ public class DashboardViewModelTests : IDisposable
         var target = vm.ModelVersions.Single(v => v.Version == "v1.0");
         FileStream? lockedLog = null;
         if (artifact == "log")
-            lockedLog = new FileStream(store.GetLogPath("gridworld", "v1.0"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            lockedLog = new FileStream(
+                store.GetLogPath("gridworld", "v1.0"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         else
         {
             if (artifact == "parent")
@@ -230,7 +232,8 @@ public class DashboardViewModelTests : IDisposable
         var metrics = vm.SelectedVersionMetrics;
         store.RegisterGame(new GridWorldRandomDescriptor());
         store.AppendMetricPoint("gridworld", "v1.0", new EpisodeMetricPoint(40, 1, 1, 0, DateTimeOffset.UtcNow));
-        using var lockedLog = new FileStream(store.GetLogPath("gridworld", "v1.0"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var lockedLog = new FileStream(
+            store.GetLogPath("gridworld", "v1.0"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
         vm.Refresh();
 
@@ -333,8 +336,10 @@ public class DashboardViewModelTests : IDisposable
         public string GetWeightsPath(string gameId, string version) => inner.GetWeightsPath(gameId, version);
         public void AppendMetricPoint(string gameId, string version, EpisodeMetricPoint point) =>
             inner.AppendMetricPoint(gameId, version, point);
-        public IReadOnlyList<EpisodeMetricPoint> ReadMetrics(string gameId, string version) => inner.ReadMetrics(gameId, version);
-        public void AppendLogLine(string gameId, string version, string message) => inner.AppendLogLine(gameId, version, message);
+        public IReadOnlyList<EpisodeMetricPoint> ReadMetrics(string gameId, string version) =>
+            inner.ReadMetrics(gameId, version);
+        public void AppendLogLine(string gameId, string version, string message) =>
+            inner.AppendLogLine(gameId, version, message);
         public string ReadTrainingLog(string gameId, string version) => inner.ReadTrainingLog(gameId, version);
     }
 
@@ -353,7 +358,8 @@ public class DashboardViewModelTests : IDisposable
         store.AppendMetricPoint(gameId, version, new EpisodeMetricPoint(20, 0.7f, 0.9f, 0, time));
         store.AppendLogLine(gameId, version, $"{version} completed.");
         store.RecordModelVersion(gameId, new ModelVersionEntry(
-            version, TrainingModality.Vector, parent is null ? GenerationalMode.Scratch : GenerationalMode.CoachAndCopyHead,
+            version, TrainingModality.Vector,
+            parent is null ? GenerationalMode.Scratch : GenerationalMode.CoachAndCopyHead,
             parent, time, 0.7f, 0.9f, 20, weights, metrics, log));
     }
 

@@ -110,7 +110,8 @@ public class RunnerTests
     [InlineData("--game", "unknown-game", ErrorCodes.CliUnknownGame)]
     [InlineData("--mode", "Coach", ErrorCodes.ModelParentNotFound)]
     [InlineData("--mode", "CoachAndCopyHead", ErrorCodes.ModelParentNotFound)]
-    public void Invalid_game_or_required_parent_is_reported_before_store_creation(string option, string value, string code)
+    public void Invalid_game_or_required_parent_is_reported_before_store_creation(
+        string option, string value, string code)
     {
         var directory = Path.Combine(Directory.GetCurrentDirectory(), $"runner-test-{Guid.NewGuid():N}");
         using var output = new StringWriter();

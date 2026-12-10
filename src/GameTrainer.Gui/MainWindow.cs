@@ -40,9 +40,15 @@ public sealed class MainWindow : Window
         MinHeight = 500;
         Background = Win2000Theme.FaceBrush;
         FontFamily = Win2000Theme.ClassicFont;
-        FontSize = Win2000Theme.BaseFontSize;
+        FontSize = 12;
 
-        _gamesListBox = Win2000Theme.CreateListBox();
+        _gamesListBox = new ListBox
+        {
+            Background = Win2000Theme.WindowBrush,
+            Foreground = Win2000Theme.TextBrush,
+            FontFamily = Win2000Theme.ClassicFont,
+            FontSize = 12
+        };
         _gamesListBox.SelectionChanged += (_, _) =>
         {
             if (_gamesListBox.SelectedItem is GameListItemViewModel item)
@@ -55,7 +61,7 @@ public sealed class MainWindow : Window
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             FontFamily = Win2000Theme.ClassicFont,
-            FontSize = Win2000Theme.BaseFontSize
+            FontSize = 12
         };
         _addGameComboBox.SelectionChanged += (_, _) =>
         {
@@ -68,11 +74,29 @@ public sealed class MainWindow : Window
             SyncFromViewModel();
         });
 
-        _gameTitleText = Win2000Theme.CreateText(size: 15, weight: FontWeight.Bold, foreground: Win2000Theme.TextBrush);
-        _gameSummaryText = Win2000Theme.CreateText(
-            foreground: Win2000Theme.MutedTextBrush, margin: new Thickness(0, 3, 0, 0));
+        _gameTitleText = new TextBlock
+        {
+            FontFamily = Win2000Theme.ClassicFont,
+            FontSize = 15,
+            FontWeight = FontWeight.Bold,
+            Foreground = Win2000Theme.TextBrush
+        };
 
-        _versionsListBox = Win2000Theme.CreateListBox(Win2000Theme.MonospaceFont);
+        _gameSummaryText = new TextBlock
+        {
+            FontFamily = Win2000Theme.ClassicFont,
+            FontSize = 12,
+            Foreground = Win2000Theme.MutedTextBrush,
+            Margin = new Thickness(0, 3, 0, 0)
+        };
+
+        _versionsListBox = new ListBox
+        {
+            Background = Win2000Theme.WindowBrush,
+            Foreground = Win2000Theme.TextBrush,
+            FontFamily = Win2000Theme.MonospaceFont,
+            FontSize = 12
+        };
         _versionsListBox.SelectionChanged += (_, _) =>
         {
             if (_versionsListBox.SelectedItem is ModelVersionRowViewModel row)
@@ -89,8 +113,13 @@ public sealed class MainWindow : Window
             MinHeight = 300
         };
 
-        _chartSummaryText = Win2000Theme.CreateText(
-            font: Win2000Theme.MonospaceFont, foreground: Win2000Theme.TextBrush, margin: new Thickness(0, 0, 0, 6));
+        _chartSummaryText = new TextBlock
+        {
+            FontFamily = Win2000Theme.MonospaceFont,
+            FontSize = 12,
+            Foreground = Win2000Theme.TextBrush,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
 
         _logTextBox = new TextBox
         {
@@ -98,13 +127,18 @@ public sealed class MainWindow : Window
             AcceptsReturn = true,
             TextWrapping = TextWrapping.NoWrap,
             FontFamily = Win2000Theme.MonospaceFont,
-            FontSize = Win2000Theme.BaseFontSize,
+            FontSize = 12,
             Background = Win2000Theme.WindowBrush,
             Foreground = Win2000Theme.TextBrush,
             BorderThickness = new Thickness(0)
         };
 
-        _statusText = Win2000Theme.CreateText(size: 11, foreground: Win2000Theme.TextBrush);
+        _statusText = new TextBlock
+        {
+            FontFamily = Win2000Theme.ClassicFont,
+            FontSize = 11,
+            Foreground = Win2000Theme.TextBrush
+        };
 
         Content = BuildRootLayout();
         SyncFromViewModel();
@@ -143,7 +177,13 @@ public sealed class MainWindow : Window
                 Win2000Theme.CreateSunkenPanel(_statusText, Win2000Theme.FaceBrush, new Thickness(6, 2))
             }
         };
-        var pathBlock = Win2000Theme.CreateText($"Store: {_vm.CatalogRootPath}", 11, foreground: Win2000Theme.MutedTextBrush);
+        var pathBlock = new TextBlock
+        {
+            Text = $"Store: {_vm.CatalogRootPath}",
+            FontFamily = Win2000Theme.ClassicFont,
+            FontSize = 11,
+            Foreground = Win2000Theme.MutedTextBrush
+        };
         var pathPanel = Win2000Theme.CreateSunkenPanel(pathBlock, Win2000Theme.FaceBrush, new Thickness(6, 2));
         Grid.SetColumn(pathPanel, 1);
         statusBar.Children.Add(pathPanel);
@@ -194,7 +234,14 @@ public sealed class MainWindow : Window
             LastChildFill = true
         };
 
-        var header = Win2000Theme.CreateText("Registered Games", weight: FontWeight.Bold, margin: new Thickness(0, 0, 0, 4));
+        var header = new TextBlock
+        {
+            Text = "Registered Games",
+            FontFamily = Win2000Theme.ClassicFont,
+            FontWeight = FontWeight.Bold,
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
         DockPanel.SetDock(header, Dock.Top);
         dock.Children.Add(header);
 
@@ -205,7 +252,13 @@ public sealed class MainWindow : Window
             Margin = new Thickness(0, 8, 0, 0),
             Children =
             {
-                Win2000Theme.CreateText("Add Discovered Game:", 11, FontWeight.Bold),
+                new TextBlock
+                {
+                    Text = "Add Discovered Game:",
+                    FontFamily = Win2000Theme.ClassicFont,
+                    FontWeight = FontWeight.Bold,
+                    FontSize = 11
+                },
                 _addGameComboBox,
                 _addGameButton
             }
@@ -275,9 +328,14 @@ public sealed class MainWindow : Window
             LastChildFill = true
         };
 
-        var columnsHeader = Win2000Theme.CreateText(
-            "VERSION   | STAGE    | MODE              | TAUGHT BY        | GOAL %  | MEAN RWD | LAST UPDATED",
-            weight: FontWeight.Bold, font: Win2000Theme.MonospaceFont, margin: new Thickness(4, 2, 4, 4));
+        var columnsHeader = new TextBlock
+        {
+            Text = "VERSION   | STAGE    | MODE              | TAUGHT BY        | GOAL %  | MEAN RWD | LAST UPDATED",
+            FontFamily = Win2000Theme.MonospaceFont,
+            FontWeight = FontWeight.Bold,
+            FontSize = 12,
+            Margin = new Thickness(4, 2, 4, 4)
+        };
         var headerBox = Win2000Theme.CreateRaisedPanel(columnsHeader, new Thickness(4, 2));
         DockPanel.SetDock(headerBox, Dock.Top);
         dock.Children.Add(headerBox);
@@ -343,15 +401,24 @@ public sealed class MainWindow : Window
         _versionsListBox.ItemsSource = _vm.ModelVersions.ToList();
         _versionsListBox.SelectedItem = _vm.SelectedModelVersion;
         _versionsListBox.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<ModelVersionRowViewModel>(
-            (row, _) => Win2000Theme.CreateText(
-                row is null
+            (row, _) => new TextBlock
+            {
+                FontFamily = Win2000Theme.MonospaceFont,
+                FontSize = 12,
+                Text = row is null
                     ? string.Empty
-                    : $"{row.Version,-9} | {row.StageDisplay,-8} | {row.ModeDisplay,-17} | {row.TaughtByDisplay,-16} | {row.GoalRateDisplay,7} | {row.MeanRewardDisplay,8} | {row.UpdatedAtDisplay}",
-                font: Win2000Theme.MonospaceFont));
+                    : $"{row.Version,-9} | {row.StageDisplay,-8} | {row.ModeDisplay,-17} | " +
+                      $"{row.TaughtByDisplay,-16} | {row.GoalRateDisplay,7} | {row.MeanRewardDisplay,8} | " +
+                      $"{row.UpdatedAtDisplay}"
+            });
 
         _addGameComboBox.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<IGameDescriptor>(
-            (desc, _) => Win2000Theme.CreateText(
-                desc is null ? "(All discovered games registered)" : $"{desc.DisplayName} [{desc.Id}]"));
+            (desc, _) => new TextBlock
+            {
+                FontFamily = Win2000Theme.ClassicFont,
+                FontSize = 12,
+                Text = desc is null ? "(All discovered games registered)" : $"{desc.DisplayName} [{desc.Id}]"
+            });
 
         _statusText.Text = _vm.StatusMessage;
         SyncSelectedVersionDetails();
@@ -362,7 +429,10 @@ public sealed class MainWindow : Window
         if (_vm.SelectedModelVersion is { } ver)
         {
             _chartSummaryText.Text =
-                $"Version: {ver.Version} ({ver.StageDisplay}, {ver.ModeDisplay})  |  Taught By: {ver.TaughtByDisplay}  |  Final Goal Rate: {ver.GoalRateDisplay}  |  Final Mean Reward: {ver.MeanRewardDisplay}";
+                $"Version: {ver.Version} ({ver.StageDisplay}, {ver.ModeDisplay})  |  " +
+                $"Taught By: {ver.TaughtByDisplay}  |  " +
+                $"Final Goal Rate: {ver.GoalRateDisplay}  |  " +
+                $"Final Mean Reward: {ver.MeanRewardDisplay}";
 
             _chartControl.SetSeries(
                 ver.Version,

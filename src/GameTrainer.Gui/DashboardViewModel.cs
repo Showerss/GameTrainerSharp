@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using GameTrainer.Core;
 using GameTrainer.Core.Catalog;
 using GameTrainer.Core.Diagnostics;
+using GameTrainer.GameBoy.Snake;
 using GameTrainer.Games.GridWorld;
 
 namespace GameTrainer.Gui;
@@ -33,7 +34,8 @@ public sealed class ModelVersionRowViewModel(ModelVersionEntry entry)
     public string Version => entry.Version;
     public string StageDisplay => entry.Modality.ToString();
     public string ModeDisplay => entry.Mode.ToString();
-    public string TaughtByDisplay => string.IsNullOrWhiteSpace(entry.ParentVersion) ? "(None - Scratch)" : entry.ParentVersion!;
+    public string TaughtByDisplay =>
+        string.IsNullOrWhiteSpace(entry.ParentVersion) ? "(None - Scratch)" : entry.ParentVersion!;
     public string GoalRateDisplay => $"{entry.FinalGoalRate * 100f:0.0}%";
     public string MeanRewardDisplay => $"{entry.FinalMeanReward:+0.00;-0.00}";
     public string EpisodesDisplay => entry.TotalEpisodes.ToString();
@@ -59,12 +61,19 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     private string _statusMessage = "Ready.";
     private bool _isApplyingState;
 
+    /// <summary>Gets all built-in and Game Boy game descriptors discovered by the observatory.</summary>
+    public static IReadOnlyList<IGameDescriptor> DefaultDescriptors { get; } =
+        [.. BuiltInGames.All, .. GameBoyGames.All];
+
+    /// <summary>
+    /// Initializes a new <see cref="DashboardViewModel"/> bound to the given catalog store and game descriptors.
+    /// </summary>
     public DashboardViewModel(
         ICatalogStore? store = null,
         IReadOnlyList<IGameDescriptor>? descriptors = null)
     {
         _store = store ?? new CatalogStore();
-        _descriptors = descriptors ?? BuiltInGames.All;
+        _descriptors = descriptors ?? DefaultDescriptors;
 
         Refresh();
     }
@@ -146,7 +155,9 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
     public string SelectedGameMetaSummary =>
         SelectedGame is null
             ? "Select or add a game from the left panel."
-            : $"Latest Model: {SelectedGame.LatestVersionBadge}   |   Last Updated: {SelectedGame.LastUpdatedDisplay}   |   Total Versions: {SelectedGame.Entry.Versions.Count}";
+            : $"Latest Model: {SelectedGame.LatestVersionBadge}   |   " +
+              $"Last Updated: {SelectedGame.LastUpdatedDisplay}   |   " +
+              $"Total Versions: {SelectedGame.Entry.Versions.Count}";
 
     public IReadOnlyList<EpisodeMetricPoint> SelectedVersionMetrics
     {

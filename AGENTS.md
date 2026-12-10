@@ -27,6 +27,7 @@ I’m a student learning to code. Keep everything short and simple.
 ## Keep diffs easy to read
 
 - Make the smallest change that does the task.
+- Only write for low cognitive overhead.
 - Don’t rename, reformat, or reorganize code I didn’t ask about.
 - Don’t add new libraries without asking.
 - Never edit or delete tests to make them pass. Ask me instead.
